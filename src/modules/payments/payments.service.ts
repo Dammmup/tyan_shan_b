@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   OrderStatus,
   PaymentMethod,
@@ -18,6 +18,7 @@ import { EventsGateway } from '../events/events.gateway';
 import { Table, TableDocument } from '../halls/hall-table.schema';
 import { Order, OrderDocument } from '../orders/order.schemas';
 import { Shift, ShiftDocument } from '../shifts/shift.schemas';
+import { FiscalService } from './fiscal.service';
 import { Payment, PaymentDocument } from './payment.schemas';
 import { CreatePaymentDto } from './payments.dto';
 
@@ -30,6 +31,7 @@ export class PaymentsService {
     @InjectModel(Shift.name) private readonly shiftModel: Model<ShiftDocument>,
     private readonly events: EventsGateway,
     private readonly audit: AuditService,
+    private readonly fiscal: FiscalService,
   ) {}
 
   async create(user: JwtPayload, dto: CreatePaymentDto) {
@@ -89,11 +91,14 @@ export class PaymentsService {
       })),
       createdBy: toObjectId(user.userId),
       isRefunded: false,
+      fiscalStatus: 'NONE',
     });
 
     order.status = OrderStatus.PAID;
     order.paidAt = new Date();
     await order.save();
+
+    await this.fiscal.issueReceipt(payment, order._id as Types.ObjectId);
 
     const table = await this.tableModel.findById(order.tableId).exec();
     if (table) {

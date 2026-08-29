@@ -265,56 +265,11 @@ async function seed() {
   ]);
 
   await Printer.create({
-    name: 'Холодный цех',
-    organizationId: org._id,
-    restaurantId: restaurant._id,
-    productionCenter: ProductionCenter.COLD,
-    ip: '192.168.1.49',
-    port: 9100,
-    isActive: true,
-  });
-  await Printer.create({
-    name: 'Китайский / горячий цех',
-    organizationId: org._id,
-    restaurantId: restaurant._id,
-    productionCenter: ProductionCenter.KITCHEN,
-    ip: '192.168.1.50',
-    port: 9100,
-    isActive: true,
-  });
-  await Printer.create({
-    name: 'Бар',
-    organizationId: org._id,
-    restaurantId: restaurant._id,
-    productionCenter: ProductionCenter.BAR,
-    ip: '192.168.1.51',
-    port: 9100,
-    isActive: true,
-  });
-  await Printer.create({
-    name: 'Мангал',
-    organizationId: org._id,
-    restaurantId: restaurant._id,
-    productionCenter: ProductionCenter.GRILL,
-    ip: '192.168.1.52',
-    port: 9100,
-    isActive: true,
-  });
-  await Printer.create({
-    name: 'Десерты',
-    organizationId: org._id,
-    restaurantId: restaurant._id,
-    productionCenter: ProductionCenter.DESSERT,
-    ip: '192.168.1.53',
-    port: 9100,
-    isActive: true,
-  });
-  await Printer.create({
-    name: 'Предчек',
+    name: 'Термопринтер',
     organizationId: org._id,
     restaurantId: restaurant._id,
     productionCenter: ProductionCenter.OTHER,
-    ip: '192.168.1.54',
+    ip: '192.168.1.50',
     port: 9100,
     isActive: true,
   });

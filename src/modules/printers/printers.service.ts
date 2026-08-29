@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { PrintJobStatus } from '../../common/enums';
+import { PrintJobStatus, ProductionCenter } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { tenantFilter, toObjectId } from '../../common/utils/tenant';
 import { EventsGateway } from '../events/events.gateway';
@@ -25,7 +25,7 @@ export class PrintersService {
     const tenant = tenantFilter(user, dto.restaurantId);
     return this.printerModel.create({
       name: dto.name,
-      productionCenter: dto.productionCenter,
+      productionCenter: dto.productionCenter || ProductionCenter.OTHER,
       connectionString: dto.connectionString,
       ip: dto.ip || '127.0.0.1',
       port: dto.port ?? 9100,

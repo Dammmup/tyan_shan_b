@@ -75,6 +75,17 @@ export class CreateProductDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @IsBoolean()
+  trackStock?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stockQty?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsMongoId()
   restaurantId?: string;
 }
@@ -115,7 +126,29 @@ export class UpdateProductDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
+  trackStock?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stockQty?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
   isActive?: boolean;
+}
+
+export class AdjustStockDto {
+  @ApiProperty({ description: 'Delta: +N receipt, −N write-off' })
+  @IsInt()
+  delta!: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 export class CreatePriceDto {

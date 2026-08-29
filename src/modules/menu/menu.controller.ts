@@ -14,6 +14,7 @@ import { Permission } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { MenuService } from './menu.service';
 import {
+  AdjustStockDto,
   CreateCategoryDto,
   CreateModifierDto,
   CreateModifierGroupDto,
@@ -91,6 +92,25 @@ export class MenuController {
   @Permissions(Permission.MENU_MANAGE)
   removeProduct(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.menuService.softDeleteProduct(user, id);
+  }
+
+  @Get('stock')
+  @Permissions(Permission.MENU_MANAGE)
+  listStock(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.menuService.listStock(user, restaurantId);
+  }
+
+  @Patch('products/:id/stock')
+  @Permissions(Permission.MENU_MANAGE)
+  adjustStock(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AdjustStockDto,
+  ) {
+    return this.menuService.adjustStock(user, id, dto);
   }
 
   @Patch('products/:id/stop-list')

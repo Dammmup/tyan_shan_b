@@ -59,6 +59,14 @@ export class Product {
   @Prop({ type: [{ type: Types.ObjectId, ref: 'ModifierGroup' }], default: [] })
   modifierGroupIds!: Types.ObjectId[];
 
+  /** When true, stockQty is decremented on send-to-kitchen. */
+  @Prop({ default: false })
+  trackStock!: boolean;
+
+  /** Current on-hand quantity (pieces / portions). */
+  @Prop({ default: 0, min: 0 })
+  stockQty!: number;
+
   @Prop({ default: true })
   isActive!: boolean;
 

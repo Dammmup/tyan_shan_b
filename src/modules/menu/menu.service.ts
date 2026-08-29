@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { tenantFilter, toObjectId } from '../../common/utils/tenant';
+import { ProductAvailability } from '../../common/enums';
 import { AuditService } from '../audit/audit.service';
 import {
   Category,
@@ -17,6 +18,7 @@ import {
   ModifierDocument,
 } from './menu.schemas';
 import {
+  AdjustStockDto,
   CreateCategoryDto,
   CreateModifierDto,
   CreateModifierGroupDto,
@@ -86,6 +88,8 @@ export class MenuService {
       productionCenter: dto.productionCenter,
       description: dto.description,
       modifierGroupIds: (dto.modifierGroupIds ?? []).map((id) => toObjectId(id)),
+      trackStock: dto.trackStock ?? false,
+      stockQty: Math.max(0, Math.trunc(dto.stockQty ?? 0)),
       ...tenant,
       isActive: true,
     });
@@ -176,9 +180,47 @@ export class MenuService {
     if (dto.modifierGroupIds !== undefined) {
       doc.modifierGroupIds = dto.modifierGroupIds.map((gid) => toObjectId(gid));
     }
+    if (dto.trackStock !== undefined) doc.trackStock = dto.trackStock;
+    if (dto.stockQty !== undefined) doc.stockQty = Math.max(0, Math.trunc(dto.stockQty));
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
+  }
+
+  async adjustStock(user: JwtPayload, id: string, dto: AdjustStockDto) {
+    const doc = await this.productModel
+      .findOne({
+        _id: toObjectId(id),
+        organizationId: toObjectId(user.organizationId),
+      })
+      .exec();
+    if (!doc) throw new NotFoundException('Product not found');
+    doc.trackStock = true;
+    doc.stockQty = Math.max(0, Math.trunc((doc.stockQty || 0) + dto.delta));
+    if (doc.stockQty <= 0) {
+      doc.availability = ProductAvailability.STOPPED;
+    } else if (doc.availability === ProductAvailability.STOPPED) {
+      doc.availability = ProductAvailability.AVAILABLE;
+    }
+    await doc.save();
+    await this.audit.log({
+      organizationId: user.organizationId,
+      restaurantId: doc.restaurantId,
+      userId: user.userId,
+      action: 'STOCK_ADJUST',
+      entityType: 'Product',
+      entityId: String(doc._id),
+      meta: { delta: dto.delta, stockQty: doc.stockQty, reason: dto.reason },
+    });
+    return doc;
+  }
+
+  listStock(user: JwtPayload, restaurantId?: string) {
+    const tenant = tenantFilter(user, restaurantId);
+    return this.productModel
+      .find({ ...tenant, isActive: true, trackStock: true })
+      .sort({ stockQty: 1, name: 1 })
+      .exec();
   }
 
   async softDeleteProduct(user: JwtPayload, id: string) {

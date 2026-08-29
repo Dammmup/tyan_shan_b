@@ -832,6 +832,17 @@ export class OrdersService {
         item.status = OrderItemStatus.SENT;
         item.subOrderId = sub._id as Types.ObjectId;
         await item.save();
+
+        if (item.productId) {
+          const product = await this.productModel.findById(item.productId).exec();
+          if (product?.trackStock) {
+            product.stockQty = Math.max(0, (product.stockQty || 0) - item.quantity);
+            if (product.stockQty <= 0) {
+              product.availability = ProductAvailability.STOPPED;
+            }
+            await product.save();
+          }
+        }
       }
 
       const kitchen = await this.kitchenModel.create({
@@ -845,13 +856,8 @@ export class OrdersService {
         itemIds: centerItems.map((i) => i._id),
       });
 
-      const printer = await this.printerModel
-        .findOne({
-          restaurantId: order.restaurantId,
-          productionCenter: center,
-          isActive: true,
-        })
-        .exec();
+      // One cafe = one thermal printer for all centers / tickets.
+      const printer = await this.resolveActivePrinter(order.restaurantId);
 
       const centerLabel = CENTER_LABEL_RU[center] || center;
       const idempotencyKey = `suborder:${String(sub._id)}:${center}`;
@@ -1044,24 +1050,7 @@ export class OrdersService {
         : []),
     ];
 
-    const printer =
-      (await this.printerModel
-        .findOne({
-          restaurantId: order.restaurantId,
-          productionCenter: ProductionCenter.OTHER,
-          isActive: true,
-        })
-        .exec()) ||
-      (await this.printerModel
-        .findOne({
-          restaurantId: order.restaurantId,
-          productionCenter: ProductionCenter.BAR,
-          isActive: true,
-        })
-        .exec()) ||
-      (await this.printerModel
-        .findOne({ restaurantId: order.restaurantId, isActive: true })
-        .exec());
+    const printer = await this.resolveActivePrinter(order.restaurantId);
 
     const idempotencyKey = `precheck:${String(order._id)}:${Date.now()}`;
     const printJob = await this.printJobModel.create({
@@ -1183,5 +1172,13 @@ export class OrdersService {
     const items = await this.itemModel.find({ orderId: order._id }).exec();
     const subOrders = await this.subOrderModel.find({ orderId: order._id }).exec();
     return { order, items, subOrders };
+  }
+
+  /** Single cafe printer — any active printer for the restaurant. */
+  private resolveActivePrinter(restaurantId: Types.ObjectId) {
+    return this.printerModel
+      .findOne({ restaurantId, isActive: true })
+      .sort({ updatedAt: -1 })
+      .exec();
   }
 }

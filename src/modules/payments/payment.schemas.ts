@@ -46,6 +46,16 @@ export class Payment {
 
   @Prop({ default: false })
   isRefunded!: boolean;
+
+  /** NONE | MOCK | PRINTED | ERROR — cafe fiscal / receipt status (no OFD yet). */
+  @Prop({ type: String, default: 'NONE' })
+  fiscalStatus!: string;
+
+  @Prop({ trim: true, default: null })
+  fiscalReceiptNo!: string | null;
+
+  @Prop({ type: Date, default: null })
+  fiscalAt!: Date | null;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
