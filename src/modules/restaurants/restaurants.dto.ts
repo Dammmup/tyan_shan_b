@@ -1,5 +1,46 @@
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+
+export class FiscalConfigDto {
+  @ApiPropertyOptional({ description: 'off | mock | webkassa' })
+  @IsOptional()
+  @IsString()
+  mode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  apiUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  login?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  password?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cashboxUniqueNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+}
 
 export class CreateRestaurantDto {
   @ApiProperty()
@@ -46,4 +87,10 @@ export class UpdateRestaurantDto {
   @Min(0)
   @Max(100)
   serviceChargePercent?: number;
+
+  @ApiPropertyOptional({ type: FiscalConfigDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FiscalConfigDto)
+  fiscal?: FiscalConfigDto;
 }

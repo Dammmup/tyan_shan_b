@@ -4,11 +4,14 @@ import {
   IsEnum,
   IsInt,
   IsMongoId,
+  IsNumber,
   IsOptional,
   IsString,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import { ProductAvailability, ProductionCenter } from '../../common/enums';
 
 export class CreateCategoryDto {
@@ -272,4 +275,79 @@ export class StopListDto {
   @ApiProperty({ enum: ProductAvailability })
   @IsEnum(ProductAvailability)
   availability!: ProductAvailability;
+}
+
+export class CreateIngredientDto {
+  @ApiProperty()
+  @IsString()
+  name!: string;
+
+  @ApiPropertyOptional({ default: 'pcs' })
+  @IsOptional()
+  @IsString()
+  unit?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  stockQty?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  restaurantId?: string;
+}
+
+export class UpdateIngredientDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  unit?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  stockQty?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class AdjustIngredientStockDto {
+  @ApiProperty()
+  @IsNumber()
+  delta!: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
+export class RecipeLineDto {
+  @ApiProperty()
+  @IsMongoId()
+  ingredientId!: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  qty!: number;
+}
+
+export class UpsertRecipeDto {
+  @ApiProperty({ type: [RecipeLineDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RecipeLineDto)
+  lines!: RecipeLineDto[];
 }

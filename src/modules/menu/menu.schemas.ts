@@ -154,3 +154,60 @@ export class Modifier {
 }
 
 export const ModifierSchema = SchemaFactory.createForClass(Modifier);
+
+export type IngredientDocument = HydratedDocument<Ingredient>;
+export type ProductRecipeDocument = HydratedDocument<ProductRecipe>;
+
+@Schema({ timestamps: true, collection: 'ingredients' })
+export class Ingredient {
+  @Prop({ required: true, trim: true })
+  name!: string;
+
+  /** pcs | g | kg | ml | l */
+  @Prop({ trim: true, default: 'pcs' })
+  unit!: string;
+
+  @Prop({ default: 0, min: 0 })
+  stockQty!: number;
+
+  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  organizationId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  restaurantId!: Types.ObjectId;
+
+  @Prop({ default: true })
+  isActive!: boolean;
+}
+
+export const IngredientSchema = SchemaFactory.createForClass(Ingredient);
+
+@Schema({ _id: false })
+export class RecipeLine {
+  @Prop({ type: Types.ObjectId, ref: 'Ingredient', required: true })
+  ingredientId!: Types.ObjectId;
+
+  /** Quantity of ingredient per 1 portion of product */
+  @Prop({ required: true, min: 0 })
+  qty!: number;
+}
+
+export const RecipeLineSchema = SchemaFactory.createForClass(RecipeLine);
+
+@Schema({ timestamps: true, collection: 'product_recipes' })
+export class ProductRecipe {
+  @Prop({ type: Types.ObjectId, ref: 'Product', required: true, unique: true, index: true })
+  productId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  organizationId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  restaurantId!: Types.ObjectId;
+
+  @Prop({ type: [RecipeLineSchema], default: [] })
+  lines!: RecipeLine[];
+}
+
+export const ProductRecipeSchema = SchemaFactory.createForClass(ProductRecipe);
+

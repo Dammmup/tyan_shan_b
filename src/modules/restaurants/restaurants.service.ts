@@ -61,6 +61,19 @@ export class RestaurantsService {
     if (dto.serviceChargePercent !== undefined) {
       doc.serviceChargePercent = dto.serviceChargePercent;
     }
+    if (dto.fiscal) {
+      const cur = doc.fiscal || ({} as Restaurant['fiscal']);
+      doc.fiscal = {
+        mode: dto.fiscal.mode ?? cur.mode ?? 'mock',
+        apiUrl: dto.fiscal.apiUrl ?? cur.apiUrl ?? '',
+        login: dto.fiscal.login ?? cur.login ?? '',
+        password: dto.fiscal.password ?? cur.password ?? '',
+        cashboxUniqueNumber:
+          dto.fiscal.cashboxUniqueNumber ?? cur.cashboxUniqueNumber ?? '',
+        apiKey: dto.fiscal.apiKey ?? cur.apiKey ?? '',
+      };
+      doc.markModified('fiscal');
+    }
     await doc.save();
     await this.audit.log({
       organizationId: user.organizationId,

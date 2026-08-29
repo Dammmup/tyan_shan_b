@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -14,17 +15,21 @@ import { Permission } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { MenuService } from './menu.service';
 import {
+  AdjustIngredientStockDto,
   AdjustStockDto,
   CreateCategoryDto,
+  CreateIngredientDto,
   CreateModifierDto,
   CreateModifierGroupDto,
   CreatePriceDto,
   CreateProductDto,
   StopListDto,
   UpdateCategoryDto,
+  UpdateIngredientDto,
   UpdateModifierDto,
   UpdateModifierGroupDto,
   UpdateProductDto,
+  UpsertRecipeDto,
 } from './menu.dto';
 
 @ApiTags('menu')
@@ -200,5 +205,71 @@ export class MenuController {
   @Permissions(Permission.MENU_MANAGE)
   removeModifier(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.menuService.softDeleteModifier(user, id);
+  }
+
+  @Post('ingredients')
+  @Permissions(Permission.MENU_MANAGE)
+  createIngredient(@CurrentUser() user: JwtPayload, @Body() dto: CreateIngredientDto) {
+    return this.menuService.createIngredient(user, dto);
+  }
+
+  @Get('ingredients')
+  @Permissions(Permission.MENU_MANAGE)
+  listIngredients(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.menuService.listIngredients(user, restaurantId);
+  }
+
+  @Patch('ingredients/:id')
+  @Permissions(Permission.MENU_MANAGE)
+  updateIngredient(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdateIngredientDto,
+  ) {
+    return this.menuService.updateIngredient(user, id, dto);
+  }
+
+  @Patch('ingredients/:id/stock')
+  @Permissions(Permission.MENU_MANAGE)
+  adjustIngredientStock(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AdjustIngredientStockDto,
+  ) {
+    return this.menuService.adjustIngredientStock(user, id, dto);
+  }
+
+  @Delete('ingredients/:id')
+  @Permissions(Permission.MENU_MANAGE)
+  removeIngredient(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.menuService.softDeleteIngredient(user, id);
+  }
+
+  @Get('recipes')
+  @Permissions(Permission.MENU_MANAGE)
+  listRecipes(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.menuService.listRecipes(user, restaurantId);
+  }
+
+  @Get('products/:id/recipe')
+  @Permissions(Permission.MENU_MANAGE)
+  getRecipe(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.menuService.getRecipe(user, id);
+  }
+
+  @Put('products/:id/recipe')
+  @Permissions(Permission.MENU_MANAGE)
+  upsertRecipe(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpsertRecipeDto,
+  ) {
+    return this.menuService.upsertRecipe(user, id, dto);
   }
 }

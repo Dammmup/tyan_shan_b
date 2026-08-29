@@ -4,7 +4,7 @@ import { AuditModule } from '../audit/audit.module';
 import { EventsModule } from '../events/events.module';
 import { PricingModule } from '../pricing/pricing.module';
 import { Hall, HallSchema, Table, TableSchema } from '../halls/hall-table.schema';
-import { Product, ProductSchema } from '../menu/menu.schemas';
+import { Product, ProductSchema, Ingredient, IngredientSchema, ProductRecipe, ProductRecipeSchema } from '../menu/menu.schemas';
 import {
   KitchenOrder,
   KitchenOrderSchema,
@@ -43,6 +43,8 @@ import { OrdersController } from './orders.controller';
       { name: Table.name, schema: TableSchema },
       { name: Hall.name, schema: HallSchema },
       { name: Product.name, schema: ProductSchema },
+      { name: Ingredient.name, schema: IngredientSchema },
+      { name: ProductRecipe.name, schema: ProductRecipeSchema },
       { name: KitchenOrder.name, schema: KitchenOrderSchema },
       { name: Printer.name, schema: PrinterSchema },
       { name: PrintJob.name, schema: PrintJobSchema },

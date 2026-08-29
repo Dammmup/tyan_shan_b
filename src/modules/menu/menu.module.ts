@@ -12,6 +12,10 @@ import {
   ModifierGroupSchema,
   Modifier,
   ModifierSchema,
+  Ingredient,
+  IngredientSchema,
+  ProductRecipe,
+  ProductRecipeSchema,
 } from './menu.schemas';
 import { MenuService } from './menu.service';
 import { MenuController } from './menu.controller';
@@ -24,6 +28,8 @@ import { MenuController } from './menu.controller';
       { name: Price.name, schema: PriceSchema },
       { name: ModifierGroup.name, schema: ModifierGroupSchema },
       { name: Modifier.name, schema: ModifierSchema },
+      { name: Ingredient.name, schema: IngredientSchema },
+      { name: ProductRecipe.name, schema: ProductRecipeSchema },
     ]),
     AuditModule,
   ],

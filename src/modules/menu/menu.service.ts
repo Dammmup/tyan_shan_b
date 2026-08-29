@@ -16,19 +16,27 @@ import {
   ModifierGroupDocument,
   Modifier,
   ModifierDocument,
+  Ingredient,
+  IngredientDocument,
+  ProductRecipe,
+  ProductRecipeDocument,
 } from './menu.schemas';
 import {
+  AdjustIngredientStockDto,
   AdjustStockDto,
   CreateCategoryDto,
+  CreateIngredientDto,
   CreateModifierDto,
   CreateModifierGroupDto,
   CreatePriceDto,
   CreateProductDto,
   StopListDto,
   UpdateCategoryDto,
+  UpdateIngredientDto,
   UpdateModifierDto,
   UpdateModifierGroupDto,
   UpdateProductDto,
+  UpsertRecipeDto,
 } from './menu.dto';
 
 @Injectable()
@@ -39,6 +47,8 @@ export class MenuService {
     @InjectModel(Price.name) private readonly priceModel: Model<PriceDocument>,
     @InjectModel(ModifierGroup.name) private readonly groupModel: Model<ModifierGroupDocument>,
     @InjectModel(Modifier.name) private readonly modifierModel: Model<ModifierDocument>,
+    @InjectModel(Ingredient.name) private readonly ingredientModel: Model<IngredientDocument>,
+    @InjectModel(ProductRecipe.name) private readonly recipeModel: Model<ProductRecipeDocument>,
     private readonly audit: AuditService,
   ) {}
 
@@ -341,5 +351,106 @@ export class MenuService {
 
   async softDeleteModifier(user: JwtPayload, id: string) {
     return this.updateModifier(user, id, { isActive: false });
+  }
+
+  createIngredient(user: JwtPayload, dto: CreateIngredientDto) {
+    const tenant = tenantFilter(user, dto.restaurantId);
+    return this.ingredientModel.create({
+      name: dto.name,
+      unit: dto.unit || 'pcs',
+      stockQty: Math.max(0, Number(dto.stockQty ?? 0)),
+      ...tenant,
+      isActive: true,
+    });
+  }
+
+  listIngredients(user: JwtPayload, restaurantId?: string) {
+    const tenant = tenantFilter(user, restaurantId);
+    return this.ingredientModel
+      .find({ ...tenant, isActive: true })
+      .sort({ name: 1 })
+      .exec();
+  }
+
+  async updateIngredient(user: JwtPayload, id: string, dto: UpdateIngredientDto) {
+    const doc = await this.ingredientModel
+      .findOne({
+        _id: toObjectId(id),
+        organizationId: toObjectId(user.organizationId),
+      })
+      .exec();
+    if (!doc) throw new NotFoundException('Ingredient not found');
+    if (dto.name !== undefined) doc.name = dto.name;
+    if (dto.unit !== undefined) doc.unit = dto.unit;
+    if (dto.stockQty !== undefined) doc.stockQty = Math.max(0, Number(dto.stockQty));
+    if (dto.isActive !== undefined) doc.isActive = dto.isActive;
+    await doc.save();
+    return doc;
+  }
+
+  async adjustIngredientStock(user: JwtPayload, id: string, dto: AdjustIngredientStockDto) {
+    const doc = await this.ingredientModel
+      .findOne({
+        _id: toObjectId(id),
+        organizationId: toObjectId(user.organizationId),
+      })
+      .exec();
+    if (!doc) throw new NotFoundException('Ingredient not found');
+    doc.stockQty = Math.max(0, Number(doc.stockQty || 0) + Number(dto.delta));
+    await doc.save();
+    await this.audit.log({
+      organizationId: user.organizationId,
+      restaurantId: doc.restaurantId,
+      userId: user.userId,
+      action: 'INGREDIENT_STOCK_ADJUST',
+      entityType: 'Ingredient',
+      entityId: String(doc._id),
+      meta: { delta: dto.delta, stockQty: doc.stockQty, reason: dto.reason },
+    });
+    return doc;
+  }
+
+  async softDeleteIngredient(user: JwtPayload, id: string) {
+    return this.updateIngredient(user, id, { isActive: false });
+  }
+
+  async upsertRecipe(user: JwtPayload, productId: string, dto: UpsertRecipeDto) {
+    const product = await this.productModel
+      .findOne({
+        _id: toObjectId(productId),
+        organizationId: toObjectId(user.organizationId),
+      })
+      .exec();
+    if (!product) throw new NotFoundException('Product not found');
+    const lines = (dto.lines || []).map((l) => ({
+      ingredientId: toObjectId(l.ingredientId),
+      qty: Math.max(0, Number(l.qty)),
+    }));
+    return this.recipeModel
+      .findOneAndUpdate(
+        { productId: product._id },
+        {
+          productId: product._id,
+          organizationId: product.organizationId,
+          restaurantId: product.restaurantId,
+          lines,
+        },
+        { upsert: true, new: true },
+      )
+      .exec();
+  }
+
+  getRecipe(user: JwtPayload, productId: string) {
+    return this.recipeModel
+      .findOne({
+        productId: toObjectId(productId),
+        organizationId: toObjectId(user.organizationId),
+      })
+      .exec();
+  }
+
+  listRecipes(user: JwtPayload, restaurantId?: string) {
+    const tenant = tenantFilter(user, restaurantId);
+    return this.recipeModel.find({ ...tenant }).exec();
   }
 }

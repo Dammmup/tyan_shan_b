@@ -26,7 +26,7 @@ import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
 import { PricingService, SERVICE_CHARGE_PERCENT } from '../pricing/pricing.service';
 import { Table, TableDocument } from '../halls/hall-table.schema';
-import { Product, ProductDocument } from '../menu/menu.schemas';
+import { Product, ProductDocument, Ingredient, IngredientDocument, ProductRecipe, ProductRecipeDocument } from '../menu/menu.schemas';
 import { KitchenOrder, KitchenOrderDocument } from '../kitchen/kitchen-order.schema';
 import {
   Printer,
@@ -83,6 +83,8 @@ export class OrdersService {
     private readonly subOrderModel: Model<SubOrderDocument>,
     @InjectModel(Table.name) private readonly tableModel: Model<TableDocument>,
     @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
+    @InjectModel(Ingredient.name) private readonly ingredientModel: Model<IngredientDocument>,
+    @InjectModel(ProductRecipe.name) private readonly recipeModel: Model<ProductRecipeDocument>,
     @InjectModel(KitchenOrder.name)
     private readonly kitchenModel: Model<KitchenOrderDocument>,
     @InjectModel(PrintJob.name)
@@ -841,6 +843,25 @@ export class OrdersService {
               product.availability = ProductAvailability.STOPPED;
             }
             await product.save();
+          }
+          const recipe = await this.recipeModel.findOne({ productId: item.productId }).exec();
+          if (recipe?.lines?.length) {
+            for (const line of recipe.lines) {
+              const need = Number(line.qty || 0) * item.quantity;
+              if (need <= 0) continue;
+              await this.ingredientModel
+                .updateOne(
+                  { _id: line.ingredientId },
+                  { $inc: { stockQty: -need } },
+                )
+                .exec();
+              await this.ingredientModel
+                .updateOne(
+                  { _id: line.ingredientId, stockQty: { $lt: 0 } },
+                  { $set: { stockQty: 0 } },
+                )
+                .exec();
+            }
           }
         }
       }
