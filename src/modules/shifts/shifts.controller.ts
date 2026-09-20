@@ -26,6 +26,15 @@ export class ShiftsController {
     return this.shiftsService.current(user, restaurantId);
   }
 
+  /** Tables with a printed precheck and no payment — these block a shift close. */
+  @Get('close-blockers')
+  close_blockers(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.shiftsService.closeBlockers(user, restaurantId);
+  }
+
   @Get()
   @Permissions(Permission.REPORT_VIEW)
   list(

@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Ip, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Public } from '../../common/decorators';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
@@ -23,8 +23,8 @@ export class AuthController {
 
   @Public()
   @Post('login-pin')
-  loginPin(@Body() dto: LoginPinDto) {
-    return this.authService.loginPin(dto);
+  loginPin(@Body() dto: LoginPinDto, @Ip() ip: string) {
+    return this.authService.loginPin(dto, ip || 'unknown');
   }
 
   @Public()

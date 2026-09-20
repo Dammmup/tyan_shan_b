@@ -1,6 +1,9 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -15,6 +18,7 @@ import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema
 import { UserStatus } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { toObjectId } from '../../common/utils/tenant';
+import { AttemptLimiter } from '../../common/utils/attempt-limiter';
 import { AuditService } from '../audit/audit.service';
 import {
   ChangePasswordDto,
@@ -33,6 +37,18 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly audit: AuditService,
   ) {}
+
+  private readonly log = new Logger(AuthService.name);
+
+  /**
+   * Four digits is a small search space, so PIN attempts are throttled per
+   * client. Ten misses inside five minutes lock that client out for fifteen.
+   */
+  private readonly pinLimiter = new AttemptLimiter({
+    maxFailures: 10,
+    windowMs: 5 * 60 * 1000,
+    lockMs: 15 * 60 * 1000,
+  });
 
   private hashRefresh(token: string): string {
     return createHash('sha256').update(token).digest('hex');
@@ -121,7 +137,15 @@ export class AuthService {
     };
   }
 
-  async loginPin(dto: LoginPinDto) {
+  async loginPin(dto: LoginPinDto, clientKey = 'unknown') {
+    const retryAfter = this.pinLimiter.retryAfterSeconds(clientKey);
+    if (retryAfter > 0) {
+      throw new HttpException(
+        `Слишком много попыток. Повторите через ${Math.ceil(retryAfter / 60)} мин.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const filter: Record<string, unknown> = {
       status: UserStatus.ACTIVE,
       pinHash: { $exists: true, $ne: null },
@@ -129,7 +153,9 @@ export class AuthService {
     if (dto.restaurantId) {
       filter.restaurantId = toObjectId(dto.restaurantId);
     }
-    const users = await this.userModel.find(filter).exec();
+    // pinHash is `select: false` on the schema, so it has to be asked for
+    // explicitly — without this every PIN login silently failed as "invalid".
+    const users = await this.userModel.find(filter).select('+pinHash').exec();
 
     const matched: UserDocument[] = [];
     for (const u of users) {
@@ -138,11 +164,17 @@ export class AuthService {
       }
     }
     if (!matched.length) {
+      // The audit log is tenant-scoped and a failed PIN tells us no tenant, so
+      // a lockout goes to the application log instead.
+      if (this.pinLimiter.registerFailure(clientKey)) {
+        this.log.warn(`PIN login locked for ${clientKey} after repeated failures`);
+      }
       throw new UnauthorizedException('Invalid PIN');
     }
     if (matched.length > 1) {
       throw new UnauthorizedException('PIN is not unique; contact admin');
     }
+    this.pinLimiter.reset(clientKey);
     const [userDoc] = matched;
     const tokens = await this.issueTokens(userDoc);
     await this.audit.log({

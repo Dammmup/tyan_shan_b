@@ -62,6 +62,21 @@ export class OrderItem {
   @Prop({ type: String, enum: OrderItemStatus, default: OrderItemStatus.NEW })
   status!: OrderItemStatus;
 
+  /** Who voided the line and when — feeds the cancellations report. */
+  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  cancelledBy!: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  cancelledAt!: Date | null;
+
+  /** Status the line held when it was voided (NEW = never sent to the kitchen). */
+  @Prop({ type: String, default: null })
+  cancelledFromStatus!: string | null;
+
+  /** True once stock/ingredients were deducted, so a void knows to give them back. */
+  @Prop({ default: false })
+  stockDeducted!: boolean;
+
   @Prop()
   note?: string;
 
@@ -73,6 +88,7 @@ export class OrderItem {
 }
 
 export const OrderItemSchema = SchemaFactory.createForClass(OrderItem);
+OrderItemSchema.index({ restaurantId: 1, cancelledAt: -1 });
 
 @Schema({ timestamps: true, collection: 'sub_orders' })
 export class SubOrder {
@@ -171,7 +187,19 @@ export class Order {
   /** First successful precheck print (waiters may print only once). */
   @Prop({ type: Date, default: null })
   precheckPrintedAt!: Date | null;
+
+  @Prop({ type: Date, default: null })
+  cancelledAt!: Date | null;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  cancelledBy!: Types.ObjectId | null;
+
+  /** Order total at the moment of cancellation — kept for the cancellations report. */
+  @Prop({ type: Number, default: null })
+  cancelledTotalTiyns!: number | null;
 }
 
 export const OrderSchema = SchemaFactory.createForClass(Order);
 OrderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 });
+OrderSchema.index({ shiftId: 1, status: 1 });
+OrderSchema.index({ restaurantId: 1, precheckPrintedAt: -1 });

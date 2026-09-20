@@ -89,7 +89,9 @@ export class PrintersService {
     job.attempts += 1;
     job.lastError = undefined;
     await job.save();
-    this.events.emitToAgent(String(job.restaurantId), 'PRINTER_JOB_RETRY', job);
+    // The agent only listens for PRINT_JOB and needs the ticket payload, not the
+    // raw document — emitting the document meant retry silently did nothing.
+    this.events.emitJobToAgent(job);
     return job;
   }
 

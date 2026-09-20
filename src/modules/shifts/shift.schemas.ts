@@ -46,6 +46,20 @@ export class Shift {
 
   @Prop()
   closeNote?: string;
+
+  /** Z-report number returned by the OFD when the fiscal shift was closed. */
+  @Prop({ type: String, trim: true, default: null })
+  fiscalZReportNumber!: string | null;
+
+  @Prop({ type: String, trim: true, default: null })
+  fiscalShiftNumber!: string | null;
+
+  @Prop({ type: Date, default: null })
+  fiscalClosedAt!: Date | null;
+
+  /** Set when the Z-report failed and the shift was closed anyway. */
+  @Prop({ type: String, default: null })
+  fiscalError!: string | null;
 }
 
 export const ShiftSchema = SchemaFactory.createForClass(Shift);

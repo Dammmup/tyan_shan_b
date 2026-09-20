@@ -35,6 +35,6 @@ import { PaymentsController } from './payments.controller';
   ],
   providers: [PaymentsService, FiscalService],
   controllers: [PaymentsController],
-  exports: [PaymentsService, MongooseModule],
+  exports: [PaymentsService, FiscalService, MongooseModule],
 })
 export class PaymentsModule {}

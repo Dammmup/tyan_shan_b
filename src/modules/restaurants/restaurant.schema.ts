@@ -25,6 +25,47 @@ export class FiscalConfig {
   /** Optional X-API-KEY if provider uses key auth */
   @Prop({ trim: true, default: '' })
   apiKey!: string;
+
+  /** VAT registered? A cafe on the simplified regime is not. */
+  @Prop({ default: false })
+  vatEnabled!: boolean;
+
+  /** VAT rate in percent, used only when vatEnabled. */
+  @Prop({ default: 12 })
+  taxPercent!: number;
+
+  /** Webkassa TaxType code (100 = без НДС for a non-payer). */
+  @Prop({ default: 100 })
+  taxType!: number;
+
+  /**
+   * Endpoint paths, overridable because Webkassa cabinets are issued against
+   * different API generations. Empty means "use the client default".
+   */
+  @Prop({ trim: true, default: '' })
+  checkPath!: string;
+
+  @Prop({ trim: true, default: '' })
+  zReportPath!: string;
+
+  @Prop({ trim: true, default: '' })
+  xReportPath!: string;
+
+  @Prop({ trim: true, default: '' })
+  moneyOperationPath!: string;
+
+  /** Requisites learned from the last successful receipt, printed on every check. */
+  @Prop({ trim: true, default: '' })
+  cashboxRegistrationNumber!: string;
+
+  @Prop({ trim: true, default: '' })
+  taxPayerBin!: string;
+
+  @Prop({ trim: true, default: '' })
+  taxPayerName!: string;
+
+  @Prop({ trim: true, default: '' })
+  ofdName!: string;
 }
 
 export const FiscalConfigSchema = SchemaFactory.createForClass(FiscalConfig);

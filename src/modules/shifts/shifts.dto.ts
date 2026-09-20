@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsMongoId,
@@ -31,6 +32,14 @@ export class CloseShiftDto {
   @IsOptional()
   @IsString()
   closeNote?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Close the POS shift even though the Z-report failed. The failure is recorded on the shift and the fiscal shift stays open at the provider.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  forceWithoutZReport?: boolean;
 }
 
 export class CashOperationDto {

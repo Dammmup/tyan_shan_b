@@ -15,6 +15,7 @@ import {
   PrintJob,
   PrintJobSchema,
 } from '../printers/printer.schemas';
+import { Payment, PaymentSchema } from '../payments/payment.schemas';
 import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
 import {
   CashOperation,
@@ -52,6 +53,7 @@ import { OrdersController } from './orders.controller';
       { name: CashOperation.name, schema: CashOperationSchema },
       { name: User.name, schema: UserSchema },
       { name: Restaurant.name, schema: RestaurantSchema },
+      { name: Payment.name, schema: PaymentSchema },
     ]),
     PricingModule,
     EventsModule,

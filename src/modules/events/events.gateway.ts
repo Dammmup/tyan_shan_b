@@ -22,6 +22,9 @@ import {
   PrinterAgentTokenDocument,
 } from '../printers/printer.schemas';
 
+/** How far back an undelivered job is still worth printing on reconnect. */
+const PRINT_REPLAY_WINDOW_MS = 12 * 60 * 60 * 1000;
+
 @WebSocketGateway({
   cors: { origin: true, credentials: true },
   namespace: '/',
@@ -58,7 +61,48 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     agent.lastSeenAt = new Date();
     await agent.save();
     this.logger.log(`Agent connected for restaurant ${rid}`);
+    void this.drainPendingJobs(rid);
     return true;
+  }
+
+  /**
+   * Hand the agent everything it never printed.
+   *
+   * Jobs are delivered by socket emit, so anything raised while the agent was
+   * offline — PC asleep, Wi-Fi dropped — would otherwise sit PENDING forever and
+   * the kitchen would simply never see the ticket. Replaying on connect closes
+   * that hole; the agent de-duplicates by jobId, so a double delivery is safe.
+   */
+  private async drainPendingJobs(restaurantId: string) {
+    const cutoff = new Date(Date.now() - PRINT_REPLAY_WINDOW_MS);
+    const jobs = await this.printJobModel
+      .find({
+        restaurantId,
+        status: { $in: [PrintJobStatus.PENDING, PrintJobStatus.FAILED] },
+        createdAt: { $gte: cutoff },
+      })
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .exec();
+    if (!jobs.length) return;
+
+    this.logger.log(`Replaying ${jobs.length} print job(s) to agent ${restaurantId}`);
+    for (const job of jobs) {
+      this.emitJobToAgent(job);
+    }
+  }
+
+  /** Send a stored job to the agent using the payload captured at creation. */
+  emitJobToAgent(job: PrintJobDocument) {
+    const agent = (job.payload as { agent?: Record<string, unknown> })?.agent;
+    if (!agent) {
+      this.logger.warn(`Print job ${String(job._id)} has no agent payload, skipping`);
+      return;
+    }
+    this.emitToAgent(String(job.restaurantId), 'PRINT_JOB', {
+      jobId: String(job._id),
+      ...agent,
+    });
   }
 
   async handleConnection(client: Socket) {

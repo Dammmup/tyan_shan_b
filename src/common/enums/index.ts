@@ -75,6 +75,17 @@ export enum PaymentMethod {
   SPLIT = 'SPLIT',
 }
 
+/** SALE — final settlement of a check. PREPAY — guest deposit taken before the check closes. */
+export enum PaymentKind {
+  SALE = 'SALE',
+  PREPAY = 'PREPAY',
+}
+
+export const PAYMENT_KIND_VALUES: PaymentKind[] = [
+  PaymentKind.SALE,
+  PaymentKind.PREPAY,
+];
+
 export enum ShiftStatus {
   OPEN = 'OPEN',
   CLOSED = 'CLOSED',

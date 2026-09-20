@@ -9,11 +9,11 @@ import {
   KitchenStatus,
   OrderItemStatus,
   OrderStatus,
+  PaymentKind,
   PaymentMethod,
   PrintJobStatus,
   ProductAvailability,
   ProductionCenter,
-  CashOpType,
   ShiftStatus,
   TableStatus,
   normalizeProductionCenter,
@@ -28,6 +28,7 @@ import { PricingService, SERVICE_CHARGE_PERCENT } from '../pricing/pricing.servi
 import { Table, TableDocument } from '../halls/hall-table.schema';
 import { Product, ProductDocument, Ingredient, IngredientDocument, ProductRecipe, ProductRecipeDocument } from '../menu/menu.schemas';
 import { KitchenOrder, KitchenOrderDocument } from '../kitchen/kitchen-order.schema';
+import { Payment, PaymentDocument } from '../payments/payment.schemas';
 import {
   Printer,
   PrinterDocument,
@@ -35,12 +36,7 @@ import {
   PrintJobDocument,
 } from '../printers/printer.schemas';
 import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema';
-import {
-  CashOperation,
-  CashOperationDocument,
-  Shift,
-  ShiftDocument,
-} from '../shifts/shift.schemas';
+import { Shift, ShiftDocument } from '../shifts/shift.schemas';
 import { User, UserDocument } from '../users/user.schema';
 import {
   Order,
@@ -92,15 +88,96 @@ export class OrdersService {
     @InjectModel(Printer.name)
     private readonly printerModel: Model<PrinterDocument>,
     @InjectModel(Shift.name) private readonly shiftModel: Model<ShiftDocument>,
-    @InjectModel(CashOperation.name)
-    private readonly cashModel: Model<CashOperationDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     @InjectModel(Restaurant.name)
     private readonly restaurantModel: Model<RestaurantDocument>,
+    @InjectModel(Payment.name)
+    private readonly paymentModel: Model<PaymentDocument>,
     private readonly pricing: PricingService,
     private readonly events: EventsGateway,
     private readonly audit: AuditService,
   ) {}
+
+  /**
+   * Current discount amount for an order. Recomputed from the linked discount so
+   * percent discounts track the live subtotal; a manual amount with no linked
+   * discount is kept, only clamped to the subtotal.
+   */
+  private async resolveDiscountTiyns(
+    order: OrderDocument,
+    items: Array<Pick<OrderItem, 'lineTotalTiyns' | 'status'>>,
+  ): Promise<number> {
+    const { subtotalTiyns } = this.pricing.computeOrderTotals(items, 0, 0);
+    if (!order.discountId) {
+      return Math.min(Math.max(0, Math.trunc(order.discountTiyns ?? 0)), subtotalTiyns);
+    }
+    try {
+      const { discountTiyns } = await this.pricing.computeDiscountAmount(
+        String(order.discountId),
+        subtotalTiyns,
+        String(order.restaurantId),
+      );
+      return discountTiyns;
+    } catch {
+      // Discount was deleted or deactivated after it was applied — keep the
+      // amount already granted to the guest rather than repricing the bill up.
+      return Math.min(Math.max(0, Math.trunc(order.discountTiyns ?? 0)), subtotalTiyns);
+    }
+  }
+
+  /**
+   * Move product stock and recipe ingredients by `sign` × the line quantity.
+   * sign -1 deducts (dish sent to the kitchen), +1 gives it back (line voided).
+   */
+  private async applyStock(item: OrderItemDocument, sign: -1 | 1) {
+    if (!item.productId) return;
+    const product = await this.productModel.findById(item.productId).exec();
+    if (product?.trackStock) {
+      product.stockQty = Math.max(0, (product.stockQty || 0) + sign * item.quantity);
+      if (sign === -1 && product.stockQty <= 0) {
+        product.availability = ProductAvailability.STOPPED;
+      }
+      // Returning stock puts the dish back on sale only if nothing else stopped it.
+      if (
+        sign === 1 &&
+        product.stockQty > 0 &&
+        product.availability === ProductAvailability.STOPPED
+      ) {
+        product.availability = ProductAvailability.AVAILABLE;
+      }
+      await product.save();
+    }
+
+    const recipe = await this.recipeModel.findOne({ productId: item.productId }).exec();
+    if (!recipe?.lines?.length) return;
+    for (const line of recipe.lines) {
+      const qty = Number(line.qty || 0) * item.quantity;
+      if (qty <= 0) continue;
+      await this.ingredientModel
+        .updateOne({ _id: line.ingredientId }, { $inc: { stockQty: sign * qty } })
+        .exec();
+      await this.ingredientModel
+        .updateOne(
+          { _id: line.ingredientId, stockQty: { $lt: 0 } },
+          { $set: { stockQty: 0 } },
+        )
+        .exec();
+    }
+  }
+
+  /** Void a line: stamp who/when/from-which-status and give stock back. */
+  private async voidItem(item: OrderItemDocument, user: JwtPayload) {
+    if (item.status === OrderItemStatus.CANCELLED) return;
+    if (item.stockDeducted) {
+      await this.applyStock(item, 1);
+      item.stockDeducted = false;
+    }
+    item.cancelledFromStatus = item.status;
+    item.status = OrderItemStatus.CANCELLED;
+    item.cancelledBy = toObjectId(user.userId);
+    item.cancelledAt = new Date();
+    await item.save();
+  }
 
   private async servicePercentFor(restaurantId: Types.ObjectId | string) {
     const restaurant = await this.restaurantModel
@@ -117,7 +194,10 @@ export class OrdersService {
     if (!order) return null;
 
     const servicePercent = await this.servicePercentFor(order.restaurantId);
-    const discountTiyns = order.discountTiyns ?? 0;
+    // A percent discount has to follow the bill: re-derive it from the discount
+    // definition every time lines change, otherwise the first amount sticks and
+    // a 20% discount silently becomes 10% once the guest orders more.
+    const discountTiyns = await this.resolveDiscountTiyns(order, items);
     const totals = this.pricing.computeOrderTotals(items, discountTiyns, servicePercent);
 
     let nextStatus = order.status;
@@ -360,13 +440,27 @@ export class OrdersService {
         'После пробития блюдо нельзя удалить — перенесите на свободный стол или обратитесь к старшему/админу',
       );
     }
-    item.status = OrderItemStatus.CANCELLED;
-    await item.save();
+    await this.voidItem(item, user);
     const order = await this.recalcOrder(item.orderId as Types.ObjectId);
     this.events.emitToRestaurant(String(item.restaurantId), 'ORDER_ITEM_CANCELLED', {
       orderId,
       itemId,
       order,
+    });
+    await this.audit.log({
+      organizationId: user.organizationId,
+      restaurantId: item.restaurantId,
+      userId: user.userId,
+      action: 'ORDER_ITEM_CANCEL',
+      entityType: 'OrderItem',
+      entityId: itemId,
+      meta: {
+        orderId,
+        name: item.nameSnapshot,
+        quantity: item.quantity,
+        lineTotalTiyns: item.lineTotalTiyns,
+        fromStatus: item.cancelledFromStatus,
+      },
     });
     return item;
   }
@@ -404,13 +498,9 @@ export class OrdersService {
       );
     }
 
-    await this.itemModel.updateMany(
-      {
-        orderId: order._id,
-        status: { $ne: OrderItemStatus.CANCELLED },
-      },
-      { $set: { status: OrderItemStatus.CANCELLED } },
-    );
+    for (const item of items) {
+      await this.voidItem(item, user);
+    }
 
     await this.kitchenModel.updateMany(
       {
@@ -422,11 +512,13 @@ export class OrdersService {
       { $set: { status: KitchenStatus.CANCELLED } },
     );
 
+    // Keep the amounts that were on the bill: zeroing them would erase the only
+    // record of what was voided and on how much, which is what the cancellations
+    // report is for. Revenue reports filter on status === PAID, so nothing leaks.
     order.status = OrderStatus.CANCELLED;
-    order.discountTiyns = 0;
-    order.serviceChargeTiyns = 0;
-    order.subtotalTiyns = 0;
-    order.totalTiyns = 0;
+    order.cancelledAt = new Date();
+    order.cancelledBy = toObjectId(user.userId);
+    order.cancelledTotalTiyns = order.totalTiyns;
     await order.save();
 
     const table = await this.tableModel.findById(order.tableId).exec();
@@ -455,6 +547,11 @@ export class OrdersService {
       action: 'ORDER_CANCEL',
       entityType: 'Order',
       entityId: orderId,
+      meta: {
+        totalTiyns: order.cancelledTotalTiyns,
+        items: items.length,
+        precheckPrinted: Boolean(order.precheckPrintedAt),
+      },
     });
 
     return this.getById(user, orderId);
@@ -492,31 +589,44 @@ export class OrdersService {
         status: ShiftStatus.OPEN,
       })
       .exec();
+    if (!shift) {
+      throw new BadRequestException(
+        'Смена не открыта — предоплату принять нельзя.',
+      );
+    }
 
-    // Adjust cash drawer for cash prepaid changes
-    if (shift) {
-      if (prev > 0 && prevMethod === PaymentMethod.CASH) {
-        await this.cashModel.create({
-          shiftId: shift._id,
-          organizationId: order.organizationId,
-          restaurantId: order.restaurantId,
-          type: CashOpType.CASH_OUT,
-          amountTiyns: prev,
-          reason: `Сторно предоплаты заказ ${String(order._id).slice(-6)}`,
-          createdBy: toObjectId(user.userId),
-        });
-      }
-      if (next > 0 && method === PaymentMethod.CASH) {
-        await this.cashModel.create({
-          shiftId: shift._id,
-          organizationId: order.organizationId,
-          restaurantId: order.restaurantId,
-          type: CashOpType.CASH_IN,
-          amountTiyns: next,
-          reason: `Предоплата заказ ${String(order._id).slice(-6)}`,
-          createdBy: toObjectId(user.userId),
-        });
-      }
+    // A deposit is money in the drawer, so it is a Payment row like any other.
+    // That keeps the payment-method report, the shift cash total and the order
+    // totals reading from one source instead of three.
+    const existing = await this.paymentModel
+      .findOne({ orderId: order._id, kind: PaymentKind.PREPAY })
+      .exec();
+    if (next <= 0) {
+      if (existing) await existing.deleteOne();
+    } else if (existing) {
+      existing.method = method as PaymentMethod;
+      existing.amountTiyns = next;
+      existing.splits = [{ method: method as PaymentMethod, amountTiyns: next }];
+      existing.shiftId = shift._id as Types.ObjectId;
+      existing.createdBy = toObjectId(user.userId);
+      await existing.save();
+    } else {
+      const tender = method as PaymentMethod;
+      await this.paymentModel.create({
+        orderId: order._id,
+        organizationId: order.organizationId,
+        restaurantId: order.restaurantId,
+        shiftId: shift._id,
+        kind: PaymentKind.PREPAY,
+        method: tender,
+        amountTiyns: next,
+        splits: [{ method: tender, amountTiyns: next }],
+        receivedCashTiyns: tender === PaymentMethod.CASH ? next : null,
+        changeTiyns: 0,
+        createdBy: toObjectId(user.userId),
+        isRefunded: false,
+        fiscalStatus: 'NONE',
+      });
     }
 
     order.prepaidTiyns = next;
@@ -537,7 +647,13 @@ export class OrdersService {
       action: 'ORDER_PREPAID',
       entityType: 'Order',
       entityId: orderId,
-      meta: { prepaidTiyns: next, prepaidMethod: method, note: dto.note },
+      meta: {
+        prepaidTiyns: next,
+        prepaidMethod: method,
+        previousTiyns: prev,
+        previousMethod: prevMethod,
+        note: dto.note,
+      },
     });
 
     return this.getById(user, orderId);
@@ -835,34 +951,10 @@ export class OrdersService {
         item.subOrderId = sub._id as Types.ObjectId;
         await item.save();
 
-        if (item.productId) {
-          const product = await this.productModel.findById(item.productId).exec();
-          if (product?.trackStock) {
-            product.stockQty = Math.max(0, (product.stockQty || 0) - item.quantity);
-            if (product.stockQty <= 0) {
-              product.availability = ProductAvailability.STOPPED;
-            }
-            await product.save();
-          }
-          const recipe = await this.recipeModel.findOne({ productId: item.productId }).exec();
-          if (recipe?.lines?.length) {
-            for (const line of recipe.lines) {
-              const need = Number(line.qty || 0) * item.quantity;
-              if (need <= 0) continue;
-              await this.ingredientModel
-                .updateOne(
-                  { _id: line.ingredientId },
-                  { $inc: { stockQty: -need } },
-                )
-                .exec();
-              await this.ingredientModel
-                .updateOne(
-                  { _id: line.ingredientId, stockQty: { $lt: 0 } },
-                  { $set: { stockQty: 0 } },
-                )
-                .exec();
-            }
-          }
+        if (item.productId && !item.stockDeducted) {
+          await this.applyStock(item, -1);
+          item.stockDeducted = true;
+          await item.save();
         }
       }
 
@@ -890,6 +982,25 @@ export class OrdersService {
         const note = i.note ? ` — ${i.note}` : '';
         return `${i.quantity}× ${i.nameSnapshot}${mods ? ` (${mods})` : ''}${note}`;
       });
+      // Stored with the job so a reconnecting agent can be handed the exact
+      // same ticket instead of us trying to rebuild it later.
+      const agent = {
+        ticketType: 'kitchen' as const,
+        printer: {
+          ip: printer?.ip || '127.0.0.1',
+          port: printer?.port || 9100,
+          name: printer?.name || centerLabel,
+        },
+        cafeName,
+        waiterName,
+        centerLabel,
+        productionCenter: center,
+        subOrderSeq: order.subOrderSeq,
+        lines: itemLines,
+        orderNumber,
+        tableName,
+      };
+
       const payload = {
         orderId: String(order._id),
         subOrderId: String(sub._id),
@@ -908,6 +1019,7 @@ export class OrdersService {
           modifiers: i.modifiers,
         })),
         lines: itemLines,
+        agent,
       };
 
       let printJob = await this.printJobModel.findOne({ idempotencyKey }).exec();
@@ -926,22 +1038,7 @@ export class OrdersService {
         });
       }
 
-      const agentPayload = {
-        jobId: String(printJob._id),
-        printer: {
-          ip: printer?.ip || '127.0.0.1',
-          port: printer?.port || 9100,
-          name: printer?.name || centerLabel,
-        },
-        cafeName,
-        waiterName,
-        centerLabel,
-        productionCenter: center,
-        subOrderSeq: order.subOrderSeq,
-        lines: itemLines,
-        orderNumber,
-        tableName,
-      };
+      const agentPayload = { jobId: String(printJob._id), ...agent };
 
       const rid = String(order.restaurantId);
       this.events.emitToKitchen(rid, 'KITCHEN_ORDER_CREATED', {
@@ -1073,6 +1170,22 @@ export class OrdersService {
 
     const printer = await this.resolveActivePrinter(order.restaurantId);
 
+    const agent = {
+      ticketType: 'precheck' as const,
+      productionCenter: ProductionCenter.OTHER,
+      printer: {
+        ip: printer?.ip || '127.0.0.1',
+        port: printer?.port || 9100,
+        name: printer?.name || 'Предчек',
+      },
+      cafeName,
+      waiterName,
+      centerLabel: 'Предчек',
+      lines: billLines,
+      orderNumber,
+      tableName,
+    };
+
     const idempotencyKey = `precheck:${String(order._id)}:${Date.now()}`;
     const printJob = await this.printJobModel.create({
       organizationId: order.organizationId,
@@ -1088,26 +1201,12 @@ export class OrdersService {
         orderId: String(order._id),
         lines: billLines,
         totals,
+        agent,
       },
       attempts: 0,
     });
 
-    const agentPayload = {
-      jobId: String(printJob._id),
-      ticketType: 'precheck' as const,
-      productionCenter: ProductionCenter.OTHER,
-      printer: {
-        ip: printer?.ip || '127.0.0.1',
-        port: printer?.port || 9100,
-        name: printer?.name || 'Предчек',
-      },
-      cafeName,
-      waiterName,
-      centerLabel: 'Предчек',
-      lines: billLines,
-      orderNumber,
-      tableName,
-    };
+    const agentPayload = { jobId: String(printJob._id), ...agent };
 
     this.events.emitToAgent(String(order.restaurantId), 'PRINT_JOB', agentPayload);
     await this.audit.log({

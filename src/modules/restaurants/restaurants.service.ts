@@ -7,6 +7,23 @@ import { AuditService } from '../audit/audit.service';
 import { Restaurant, RestaurantDocument } from './restaurant.schema';
 import { CreateRestaurantDto, UpdateRestaurantDto } from './restaurants.dto';
 
+/**
+ * Secrets never leave the server. The client gets a flag telling it whether a
+ * value is stored, so the settings form can show задан without the value.
+ */
+function redactFiscal(doc: RestaurantDocument) {
+  const plain = doc.toObject() as unknown as Record<string, unknown>;
+  const fiscal = (plain.fiscal ?? {}) as Record<string, unknown>;
+  plain.fiscal = {
+    ...fiscal,
+    password: undefined,
+    apiKey: undefined,
+    hasPassword: Boolean(fiscal.password),
+    hasApiKey: Boolean(fiscal.apiKey),
+  };
+  return plain;
+}
+
 @Injectable()
 export class RestaurantsService {
   constructor(
@@ -35,14 +52,16 @@ export class RestaurantsService {
     return doc;
   }
 
-  list(user: JwtPayload) {
-    return this.restaurantModel
+  async list(user: JwtPayload) {
+    const docs = await this.restaurantModel
       .find({ organizationId: toObjectId(user.organizationId), isActive: true })
       .sort({ name: 1 })
       .exec();
+    return docs.map(redactFiscal);
   }
 
-  async get(user: JwtPayload, id: string) {
+  /** Internal lookup — keeps secrets, never returned straight to a client. */
+  private async getDoc(user: JwtPayload, id: string) {
     const doc = await this.restaurantModel
       .findOne({
         _id: toObjectId(id),
@@ -53,8 +72,12 @@ export class RestaurantsService {
     return doc;
   }
 
+  async get(user: JwtPayload, id: string) {
+    return redactFiscal(await this.getDoc(user, id));
+  }
+
   async update(user: JwtPayload, id: string, dto: UpdateRestaurantDto) {
-    const doc = await this.get(user, id);
+    const doc = await this.getDoc(user, id);
     if (dto.name) doc.name = dto.name;
     if (dto.address !== undefined) doc.address = dto.address;
     if (dto.timezone) doc.timezone = dto.timezone;
@@ -64,13 +87,28 @@ export class RestaurantsService {
     if (dto.fiscal) {
       const cur = doc.fiscal || ({} as Restaurant['fiscal']);
       doc.fiscal = {
+        ...cur,
         mode: dto.fiscal.mode ?? cur.mode ?? 'mock',
         apiUrl: dto.fiscal.apiUrl ?? cur.apiUrl ?? '',
         login: dto.fiscal.login ?? cur.login ?? '',
-        password: dto.fiscal.password ?? cur.password ?? '',
+        // An empty password means "leave the stored one alone" — the client never
+        // receives it back, so it cannot echo it on save.
+        password: dto.fiscal.password ? dto.fiscal.password : (cur.password ?? ''),
         cashboxUniqueNumber:
           dto.fiscal.cashboxUniqueNumber ?? cur.cashboxUniqueNumber ?? '',
-        apiKey: dto.fiscal.apiKey ?? cur.apiKey ?? '',
+        apiKey: dto.fiscal.apiKey ? dto.fiscal.apiKey : (cur.apiKey ?? ''),
+        vatEnabled: dto.fiscal.vatEnabled ?? cur.vatEnabled ?? false,
+        taxPercent: dto.fiscal.taxPercent ?? cur.taxPercent ?? 12,
+        taxType: dto.fiscal.taxType ?? cur.taxType ?? 100,
+        checkPath: dto.fiscal.checkPath ?? cur.checkPath ?? '',
+        zReportPath: dto.fiscal.zReportPath ?? cur.zReportPath ?? '',
+        xReportPath: dto.fiscal.xReportPath ?? cur.xReportPath ?? '',
+        moneyOperationPath:
+          dto.fiscal.moneyOperationPath ?? cur.moneyOperationPath ?? '',
+        cashboxRegistrationNumber: cur.cashboxRegistrationNumber ?? '',
+        taxPayerBin: cur.taxPayerBin ?? '',
+        taxPayerName: cur.taxPayerName ?? '',
+        ofdName: cur.ofdName ?? '',
       };
       doc.markModified('fiscal');
     }
@@ -83,6 +121,6 @@ export class RestaurantsService {
       entityType: 'Restaurant',
       entityId: id,
     });
-    return doc;
+    return redactFiscal(doc);
   }
 }

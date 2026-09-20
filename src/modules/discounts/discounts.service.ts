@@ -98,18 +98,24 @@ export class DiscountsService {
       String(order.restaurantId),
     );
 
-    if (discount.type === DiscountType.PERCENT) {
-      const pct = Math.trunc(discount.value);
-      if (pct > discount.maxPercentAllowed) {
-        const elevated =
-          user.permissions.includes(Permission.DISCOUNT_MANAGE) ||
-          user.role === 'OWNER' ||
-          user.role === 'MANAGER';
-        if (!elevated) {
-          throw new ForbiddenException(
-            `Discount percent ${pct} exceeds limit ${discount.maxPercentAllowed}`,
-          );
-        }
+    // A fixed discount is capped by the same ceiling, measured as the share of
+    // the bill it takes off — otherwise the limit is trivially bypassed by
+    // switching the discount type.
+    const effectivePercent =
+      discount.type === DiscountType.PERCENT
+        ? Math.trunc(discount.value)
+        : subtotalTiyns > 0
+          ? Math.ceil((discountTiyns * 100) / subtotalTiyns)
+          : 100;
+    if (effectivePercent > discount.maxPercentAllowed) {
+      const elevated =
+        user.permissions.includes(Permission.DISCOUNT_MANAGE) ||
+        user.role === 'OWNER' ||
+        user.role === 'MANAGER';
+      if (!elevated) {
+        throw new ForbiddenException(
+          `Скидка ${effectivePercent}% превышает лимит ${discount.maxPercentAllowed}%`,
+        );
       }
     }
 

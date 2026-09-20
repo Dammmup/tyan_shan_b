@@ -7,12 +7,14 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
   OrderStatus,
+  PaymentKind,
   PaymentMethod,
   ShiftStatus,
   TableStatus,
 } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { toObjectId } from '../../common/utils/tenant';
+import { totalsByMethod } from '../../common/utils/payments';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
 import { Table, TableDocument } from '../halls/hall-table.schema';
@@ -52,9 +54,13 @@ export class PaymentsService {
     const amount = Math.trunc(dto.amountTiyns);
     const prepaid = Math.trunc(order.prepaidTiyns || 0);
     const dueTiyns = Math.max(0, Math.trunc(order.totalTiyns) - prepaid);
-    if (amount < dueTiyns) {
+
+    // The guest left a bigger deposit than the final bill. There is no refund
+    // flow, and settling anyway would book more tender than the check is worth
+    // and have the OFD reject it, so say plainly what has to happen instead.
+    if (prepaid > Math.trunc(order.totalTiyns)) {
       throw new BadRequestException(
-        `Payment ${amount} tiyns is less than remaining due ${dueTiyns} (total ${order.totalTiyns} − prepaid ${prepaid})`,
+        `Предоплата ${prepaid} больше итога ${order.totalTiyns}. Уменьшите предоплату до итога и верните разницу гостю.`,
       );
     }
 
@@ -63,45 +69,100 @@ export class PaymentsService {
       if (!splits.length) {
         throw new BadRequestException('splits required for SPLIT payment');
       }
-      const splitSum = splits.reduce((s, p) => s + Math.trunc(p.amountTiyns), 0);
-      if (splitSum < dueTiyns) {
-        throw new BadRequestException('Split sum less than remaining due');
+      splits = splits.map((s) => ({
+        method: s.method,
+        amountTiyns: Math.trunc(s.amountTiyns),
+      }));
+      const splitSum = splits.reduce((s, p) => s + p.amountTiyns, 0);
+      if (splitSum !== amount) {
+        throw new BadRequestException(
+          `Сумма частей ${splitSum} не равна сумме платежа ${amount}`,
+        );
       }
     } else {
       splits = [{ method: dto.method, amountTiyns: amount }];
     }
 
+    // The payment row carries what the check is settled for, never the cash the
+    // guest handed over — otherwise the change inflates revenue and the drawer.
+    if (amount !== dueTiyns) {
+      throw new BadRequestException(
+        `Сумма оплаты ${amount} не равна остатку к оплате ${dueTiyns} (итог ${order.totalTiyns} − предоплата ${prepaid})`,
+      );
+    }
+
     const shift = await this.shiftModel
       .findOne({
+        organizationId: order.organizationId,
         restaurantId: order.restaurantId,
         status: ShiftStatus.OPEN,
       })
       .exec();
+    if (!shift) {
+      throw new BadRequestException(
+        'Смена не открыта — провести оплату нельзя. Откройте смену на кассе.',
+      );
+    }
 
-    const payment = await this.paymentModel.create({
-      orderId: order._id,
-      organizationId: order.organizationId,
-      restaurantId: order.restaurantId,
-      shiftId: shift?._id ?? order.shiftId,
-      method: dto.method,
-      amountTiyns: amount,
-      splits: splits.map((s) => ({
-        method: s.method,
-        amountTiyns: Math.trunc(s.amountTiyns),
-      })),
-      createdBy: toObjectId(user.userId),
-      isRefunded: false,
-      fiscalStatus: 'NONE',
-    });
+    const cashPart = totalsByMethod(
+      [{ method: dto.method, amountTiyns: amount, splits }],
+    )[PaymentMethod.CASH]?.amountTiyns ?? 0;
+    const received =
+      dto.receivedCashTiyns == null ? null : Math.trunc(dto.receivedCashTiyns);
+    if (received != null && received < cashPart) {
+      throw new BadRequestException(
+        `Получено наличными ${received} меньше наличной части ${cashPart}`,
+      );
+    }
+    const changeTiyns = received == null ? 0 : received - cashPart;
 
-    order.status = OrderStatus.PAID;
-    order.paidAt = new Date();
-    await order.save();
+    // Claim the order atomically so two terminals cannot both settle it.
+    const claimed = await this.orderModel
+      .findOneAndUpdate(
+        {
+          _id: order._id,
+          status: { $nin: [OrderStatus.PAID, OrderStatus.CANCELLED] },
+        },
+        { $set: { status: OrderStatus.PAID, paidAt: new Date(), shiftId: shift._id } },
+        { new: true },
+      )
+      .exec();
+    if (!claimed) throw new BadRequestException('Order already paid');
+
+    let payment: PaymentDocument;
+    try {
+      payment = await this.paymentModel.create({
+        orderId: order._id,
+        organizationId: order.organizationId,
+        restaurantId: order.restaurantId,
+        shiftId: shift._id,
+        kind: PaymentKind.SALE,
+        method: dto.method,
+        amountTiyns: amount,
+        splits,
+        receivedCashTiyns: received,
+        changeTiyns,
+        createdBy: toObjectId(user.userId),
+        isRefunded: false,
+        fiscalStatus: 'NONE',
+      });
+    } catch (err) {
+      // Give the table back rather than stranding a paid order with no payment.
+      await this.orderModel
+        .updateOne(
+          { _id: order._id },
+          { $set: { status: order.status, paidAt: null } },
+        )
+        .exec();
+      throw err;
+    }
 
     await this.fiscal.issueReceipt(payment, order._id as Types.ObjectId);
 
     const table = await this.tableModel.findById(order.tableId).exec();
-    if (table) {
+    // Only release the table if it is still showing this order; a transfer may
+    // have moved another party onto it in the meantime.
+    if (table && (!table.currentOrderId || String(table.currentOrderId) === String(order._id))) {
       table.status = TableStatus.FREE;
       table.currentOrderId = null;
       await table.save();
@@ -127,9 +188,15 @@ export class PaymentsService {
       action: 'PAYMENT_CREATE',
       entityType: 'Payment',
       entityId: String(payment._id),
-      meta: { amountTiyns: amount, orderId: String(order._id) },
+      meta: {
+        amountTiyns: amount,
+        changeTiyns,
+        method: dto.method,
+        orderId: String(order._id),
+        shiftId: String(shift._id),
+      },
     });
 
-    return { payment, order };
+    return { payment, order: claimed };
   }
 }

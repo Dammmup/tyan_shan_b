@@ -33,14 +33,20 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     Permission.ORDER_VIEW,
     Permission.ORDER_CANCEL,
     Permission.ORDER_DISCOUNT,
+    Permission.PAYMENT_CREATE,
     Permission.TABLE_MANAGE,
     Permission.MENU_STOPLIST,
   ],
-  /** Regular waiter: no discounts; cancel only NEW items (enforced in service). */
+  /**
+   * Regular waiter: no discounts; cancel only NEW items (enforced in service).
+   * Settles checks at the table — that is the point of the handheld — but never
+   * opens or closes the shift, so the drawer stays the cashier's responsibility.
+   */
   WAITER: [
     Permission.ORDER_CREATE,
     Permission.ORDER_VIEW,
     Permission.ORDER_CANCEL,
+    Permission.PAYMENT_CREATE,
     Permission.TABLE_MANAGE,
     Permission.MENU_STOPLIST,
   ],
