@@ -262,6 +262,13 @@ export class Order {
   @Prop({ default: 0, min: 0 })
   refundedTiyns!: number;
 
+  /**
+   * Up while a deposit or a refund is being written. Still up after a restart
+   * means the power went out half-way: see MoneyRecoveryService.
+   */
+  @Prop({ default: false })
+  moneyPending!: boolean;
+
   @Prop({ type: Date, default: null })
   cancelledAt!: Date | null;
 

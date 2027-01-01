@@ -144,6 +144,8 @@ export class RefundsService {
       .findOne({ orderId: order._id, kind: PaymentKind.SALE })
       .exec();
     const refunds: RefundDocument[] = [];
+    order.moneyPending = true;
+    await order.save();
     for (const { payment, take } of plan) {
       // A deposit without a receipt of its own was printed on the final one, so
       // that is the receipt being reversed.
@@ -192,6 +194,7 @@ export class RefundsService {
         .exec();
     }
     order.refundedTiyns = (order.refundedTiyns || 0) + amountTiyns;
+    order.moneyPending = false;
     await order.save();
 
     this.events.emitToRestaurant(String(order.restaurantId), 'ORDER_REFUNDED', {

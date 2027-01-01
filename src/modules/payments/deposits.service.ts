@@ -119,6 +119,7 @@ export class DepositsService {
     order.prepaidMethod = next > 0 ? method : null;
     order.prepaidNote = next > 0 ? (dto.note ?? order.prepaidNote) : undefined;
     order.prepaidAt = next > 0 ? new Date() : null;
+    order.moneyPending = false;
     await order.save();
 
     this.events.emitToRestaurant(String(order.restaurantId), 'ORDER_PREPAID', {
@@ -159,6 +160,7 @@ export class DepositsService {
     order.prepaidTiyns = 0;
     order.prepaidMethod = null;
     order.prepaidAt = null;
+    order.moneyPending = false;
     return amount;
   }
 
@@ -166,12 +168,15 @@ export class DepositsService {
   async moveTo(source: OrderDocument, target: OrderDocument): Promise<void> {
     const amount = Math.trunc(source.prepaidTiyns || 0);
     const filter = { orderId: source._id, kind: PaymentKind.PREPAY };
+    await this.markPending(source, target);
     await this.paymentModel
       .updateMany(filter, { $set: { orderId: target._id } })
       .exec();
     await this.refundModel
       .updateMany(filter, { $set: { orderId: target._id } })
       .exec();
+    source.moneyPending = false;
+    target.moneyPending = false;
     if (amount <= 0) return;
     target.prepaidTiyns = Math.trunc(target.prepaidTiyns || 0) + amount;
     target.prepaidMethod = target.prepaidMethod ?? source.prepaidMethod;
@@ -183,6 +188,17 @@ export class DepositsService {
     source.prepaidAt = null;
   }
 
+  private async markPending(...orders: OrderDocument[]): Promise<void> {
+    await this.orderModel
+      .updateMany(
+        { _id: { $in: orders.map((o) => o._id) } },
+        { $set: { moneyPending: true } },
+      )
+      .exec();
+    // Makes the next save of these documents write the flag back down.
+    for (const order of orders) order.moneyPending = true;
+  }
+
   private async take(
     user: JwtPayload,
     order: OrderDocument,
@@ -190,6 +206,7 @@ export class DepositsService {
     amountTiyns: number,
     method: PaymentMethod,
   ): Promise<void> {
+    await this.markPending(order);
     const payment = await this.paymentModel.create({
       orderId: order._id,
       organizationId: order.organizationId,
@@ -246,6 +263,7 @@ export class DepositsService {
       .reduce((sum, p) => sum + p.amount, 0);
     await this.drawer.assertEnoughCash(shift, cash);
 
+    await this.markPending(order);
     for (const { row, amount } of plan) {
       const refund = await this.refundModel.create({
         paymentId: row._id,

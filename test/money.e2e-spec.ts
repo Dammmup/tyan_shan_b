@@ -1,3 +1,5 @@
+import { MoneyRecoveryService } from '../src/modules/payments/money-recovery.service';
+import { PaymentsService } from '../src/modules/payments/payments.service';
 import { Cafe } from './support/cafe';
 
 const T = 100;
@@ -246,6 +248,94 @@ describe('money', () => {
       });
       expect(taken.status).toBe(201);
       expect((await refund(order, { reason: 'Ошибка' })).status).toBe(400);
+    });
+  });
+
+  describe('a power cut half-way', () => {
+    const restart = () =>
+      cafe.app.get(MoneyRecoveryService).onApplicationBootstrap();
+
+    it('through a deposit keeps the money on the bill', async () => {
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 1000);
+      const now = { prepaidTiyns: 0, prepaidMethod: null, moneyPending: true };
+      await cafe.set('orders', order, now);
+      await restart();
+      const [saved] = await cafe.find('orders');
+      expect(saved).toMatchObject({
+        prepaidTiyns: 1000 * T,
+        prepaidMethod: 'CASH',
+      });
+      expect((await cafe.pay(order, { cash: 4500 })).status).toBe(201);
+    });
+
+    it('through a returned deposit does not return it twice', async () => {
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 1000);
+      await cafe.deposit(order, 400, 'manager');
+      const [deposit] = await cafe.find('payments');
+      await cafe.set('payments', String(deposit._id), { refundedTiyns: 0 });
+      const now = { prepaidTiyns: 1000 * T, moneyPending: true };
+      await cafe.set('orders', order, now);
+      await restart();
+      expect((await cafe.bill(order)).prepaidTiyns).toBe(400 * T);
+      const [after] = await cafe.find('payments');
+      expect(after.refundedTiyns).toBe(600 * T);
+    });
+
+    it('through a refund does not let the same dish go back again', async () => {
+      const order = await cafe.seat(0);
+      const lagman = await cafe.add(order, 'lagman', 2);
+      const { totalTiyns } = await cafe.bill(order);
+      await cafe.pay(order, { cash: totalTiyns / T });
+      const body = {
+        reason: 'Остыл',
+        items: [{ itemId: lagman, quantity: 2 }],
+      };
+      const path = `/payments/orders/${order}/refund`;
+      expect((await cafe.as('manager', 'POST', path, body)).status).toBe(201);
+      const [sale] = await cafe.find('payments');
+      const undone = { refundedTiyns: 0 };
+      await cafe.set('payments', String(sale._id), undone);
+      await cafe.set('order_items', lagman, { refundedQuantity: 0 });
+      await cafe.set('orders', order, { ...undone, moneyPending: true });
+      await restart();
+      expect((await cafe.as('manager', 'POST', path, body)).status).toBe(400);
+      const [saved] = await cafe.find('orders');
+      expect(saved.refundedTiyns).toBe(totalTiyns);
+      expect(saved.moneyPending).toBe(false);
+    });
+
+    it('through a payment closes the bill and frees the table', async () => {
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      const { totalTiyns } = await cafe.bill(order);
+      await cafe.pay(order, { cash: totalTiyns / T });
+      await cafe.set('orders', order, { status: 'OPEN', paidAt: null });
+      const busy = { status: 'OCCUPIED', currentOrderId: order };
+      await cafe.set('tables', cafe.ids.tables[0], busy);
+      await cafe.app.get(PaymentsService).onApplicationBootstrap();
+      expect((await cafe.bill(order)).status).toBe('PAID');
+      const floor = await cafe.ok('waiter', 'GET', '/tables');
+      const table = floor.find(
+        (t: { _id: string }) => t._id === String(cafe.ids.tables[0]),
+      );
+      expect(table.status).toBe('FREE');
+      expect((await cafe.pay(order, { cash: 5500 })).status).toBe(400);
+    });
+
+    it('leaves no flag behind when nothing went wrong', async () => {
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 1000);
+      await cafe.deposit(order, 400, 'manager');
+      const other = await cafe.seat(1);
+      await cafe.add(other, 'tea');
+      expect((await transfer(order, 1, 'manager')).status).toBeLessThan(300);
+      const orders = await cafe.find('orders');
+      expect(orders.map((o) => o.moneyPending)).toEqual([false, false]);
     });
   });
 

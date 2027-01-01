@@ -25,6 +25,7 @@ import {
   Refund,
   RefundSchema,
 } from './payment.schemas';
+import { MoneyRecoveryService } from './money-recovery.service';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
@@ -51,6 +52,7 @@ import { RefundsService } from './refunds.service';
     DepositsService,
     DrawerService,
     FiscalService,
+    MoneyRecoveryService,
   ],
   controllers: [PaymentsController],
   exports: [DepositsService, DrawerService, FiscalService, MongooseModule],

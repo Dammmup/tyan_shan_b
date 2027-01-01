@@ -42,7 +42,6 @@ import { TableStateService } from '../orders/table-state.service';
 import { DrawerService } from './drawer.service';
 import { FiscalService } from './fiscal.service';
 import {
-  FISCAL_STATUS,
   Payment,
   PaymentDocument,
   PaymentSplitPart,
@@ -172,6 +171,7 @@ export class PaymentsService implements OnApplicationBootstrap {
       );
     }
 
+    const receiptBasis = await this.receiptBasis(order, splits);
     const payment = await this.paymentModel.create({
       orderId: order._id,
       organizationId: order.organizationId,
@@ -184,14 +184,12 @@ export class PaymentsService implements OnApplicationBootstrap {
       receivedCashTiyns: received,
       changeTiyns: received == null ? 0 : received - cashPart,
       createdBy: toObjectId(user.userId),
-      receiptBasis: await this.receiptBasis(order, splits),
-      fiscalStatus: FISCAL_STATUS.NONE,
+      receiptBasis,
+      fiscalStatus: await this.fiscal.initialStatus(order.restaurantId, {
+        kind: PaymentKind.SALE,
+        amountTiyns: tenderTotal(receiptBasis),
+      }),
     });
-    payment.fiscalStatus = await this.fiscal.initialStatus(order.restaurantId, {
-      kind: PaymentKind.SALE,
-      amountTiyns: payment.receiptBasis ? tenderTotal(payment.receiptBasis) : 0,
-    });
-    await payment.save();
 
     await this.finish(order, payment);
     await this.audit.log({
