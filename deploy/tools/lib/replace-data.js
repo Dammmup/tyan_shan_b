@@ -4,7 +4,10 @@ const env = require('./env');
 const { collections, restore, withClient } = require('./mongo');
 
 async function isEmpty() {
-  return withClient(env.appUri(), async (c) => (await collections(c.db(env.DB_NAME))).length === 0);
+  return withClient(
+    env.appUri(),
+    async (c) => (await collections(c.db(env.DB_NAME))).length === 0,
+  );
 }
 
 async function replaceData(file, fromDb = env.DB_NAME) {

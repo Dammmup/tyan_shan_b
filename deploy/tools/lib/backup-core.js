@@ -4,7 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const env = require('./env');
 const cloud = require('./cloud');
-const { counts, dump, explain, restore, sha256File, total, withClient } = require('./mongo');
+const {
+  counts,
+  dump,
+  explain,
+  restore,
+  sha256File,
+  total,
+  withClient,
+} = require('./mongo');
 const { toDelete } = require('./retention');
 const { two } = require('./ui');
 
@@ -33,7 +41,8 @@ function lock() {
         alive = e.code === 'EPERM';
       }
       const stale = Date.now() - fs.statSync(LOCK).mtimeMs > 3600_000;
-      if (alive && pid && !stale) throw new Error('Копия уже делается, подождите минуту');
+      if (alive && pid && !stale)
+        throw new Error('Копия уже делается, подождите минуту');
       fs.rmSync(LOCK, { force: true });
     }
   }
@@ -63,12 +72,17 @@ async function verify(file, before, after) {
     try {
       await restore(uri, file, DB_NAME, CHECK_DB);
       const restored = await counts(check);
-      for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      for (const name of new Set([
+        ...Object.keys(before),
+        ...Object.keys(after),
+      ])) {
         const a = before[name] ?? 0;
         const b = after[name] ?? 0;
         const got = restored[name] ?? 0;
         if (got < Math.min(a, b) || got > Math.max(a, b)) {
-          throw new Error(`Проверка копии не прошла: в «${name}» ${got} записей вместо ${b}`);
+          throw new Error(
+            `Проверка копии не прошла: в «${name}» ${got} записей вместо ${b}`,
+          );
         }
       }
     } finally {
@@ -125,7 +139,10 @@ function prune(dir, keepDays) {
   const copies = fs
     .readdirSync(dir)
     .filter((f) => ARCHIVE.test(f))
-    .map((name) => ({ name, at: env.readJson(path.join(dir, `${name}.json`))?.at }))
+    .map((name) => ({
+      name,
+      at: env.readJson(path.join(dir, `${name}.json`))?.at,
+    }))
     .filter((c) => c.at);
   for (const old of toDelete(copies, { keepDays })) {
     fs.rmSync(path.join(dir, old.name), { force: true });
@@ -141,7 +158,13 @@ async function backupLocal(reason) {
   try {
     const copy = await makeCopy(reason);
     prune(PATHS.backups, backup.keepDays);
-    patchState('local', { lastOkAt: copy.at, lastFile: copy.name, lastError: null, size: copy.size, documents: total(copy.counts) });
+    patchState('local', {
+      lastOkAt: copy.at,
+      lastFile: copy.name,
+      lastError: null,
+      size: copy.size,
+      documents: total(copy.counts),
+    });
     if (backup.extraDir) {
       try {
         copyToExtra(copy, backup.extraDir);
@@ -168,8 +191,17 @@ async function backupCloud() {
   if (!copy) throw new Error('Ещё нет ни одной копии на диске');
   patchState('cloud', { lastAttemptAt: new Date().toISOString() });
   try {
-    await cloud.upload(cloudUri, copy.file, copy, env.settings().backup.cloudKeepDays);
-    patchState('cloud', { lastOkAt: copy.at, lastFile: copy.name, lastError: null });
+    await cloud.upload(
+      cloudUri,
+      copy.file,
+      copy,
+      env.settings().backup.cloudKeepDays,
+    );
+    patchState('cloud', {
+      lastOkAt: copy.at,
+      lastFile: copy.name,
+      lastError: null,
+    });
     return copy;
   } catch (err) {
     const message = explain(err);

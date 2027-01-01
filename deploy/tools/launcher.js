@@ -23,19 +23,25 @@ let delay = 1000;
 function run() {
   let version;
   try {
-    version = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'current.json'), 'utf8')).version;
+    version = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'app', 'current.json'), 'utf8'),
+    ).version;
   } catch (err) {
     log(`no current version: ${err.message}`);
     setTimeout(run, 5000);
     return;
   }
   const started = Date.now();
-  const host = spawn(process.execPath, [path.join(ROOT, 'app', version, 'tools', 'host.js')], {
-    env: { ...process.env, TS_ROOT: ROOT },
-    // The open channel tells the host when this process is gone.
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    windowsHide: true,
-  });
+  const host = spawn(
+    process.execPath,
+    [path.join(ROOT, 'app', version, 'tools', 'host.js')],
+    {
+      env: { ...process.env, TS_ROOT: ROOT },
+      // The open channel tells the host when this process is gone.
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      windowsHide: true,
+    },
+  );
   let stderr = '';
   host.stderr.on('data', (d) => (stderr = (stderr + d).slice(-4000)));
   host.on('error', (err) => log(`host did not start: ${err.message}`));

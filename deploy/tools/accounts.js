@@ -8,7 +8,9 @@ const actions = {
   demo: accounts.closeDemoAccounts,
   password: accounts.resetPassword,
   'has-data': async () =>
-    accounts.withModels(async ({ Organization }) => ((await Organization.countDocuments()) ? 0 : 3)),
+    accounts.withModels(async ({ Organization }) =>
+      (await Organization.countDocuments()) ? 0 : 3,
+    ),
 };
 
 ui.main(async () => {

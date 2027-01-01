@@ -33,8 +33,15 @@ function keepOldAssets(fromVersion, toDir) {
 function removeOldVersions(keep) {
   const versions = fs
     .readdirSync(PATHS.app, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && fs.existsSync(path.join(PATHS.app, d.name, 'version.json')))
-    .map((d) => ({ name: d.name, at: fs.statSync(path.join(PATHS.app, d.name)).mtimeMs }))
+    .filter(
+      (d) =>
+        d.isDirectory() &&
+        fs.existsSync(path.join(PATHS.app, d.name, 'version.json')),
+    )
+    .map((d) => ({
+      name: d.name,
+      at: fs.statSync(path.join(PATHS.app, d.name)).mtimeMs,
+    }))
     .sort((a, b) => b.at - a.at);
   for (const v of versions.slice(KEEP_VERSIONS)) {
     if (keep.includes(v.name)) continue;
@@ -77,13 +84,17 @@ ui.main(async () => {
     fs.copyFileSync(path.join(__dirname, 'launcher.js'), env.at('launcher.js'));
     env.writeJson(PATHS.current, {
       version,
-      previous: sameVersion ? (before.previous ?? null) : (before?.version ?? null),
+      previous: sameVersion
+        ? (before.previous ?? null)
+        : (before?.version ?? null),
       at: new Date().toISOString(),
     });
   } catch (err) {
     if (copy) await putBack(copy);
     control.resume();
-    throw new Error(`${err.message}. Осталась прежняя версия, данные не изменились`);
+    throw new Error(
+      `${err.message}. Осталась прежняя версия, данные не изменились`,
+    );
   }
   control.resume();
 
@@ -93,19 +104,31 @@ ui.main(async () => {
     return 0;
   }
 
-  if (await control.waitHealthy({ version, seconds: Number(process.env.TS_HEALTH_SECONDS) || 120 })) {
+  if (
+    await control.waitHealthy({
+      version,
+      seconds: Number(process.env.TS_HEALTH_SECONDS) || 120,
+    })
+  ) {
     ui.ok(`Работает версия ${version}`);
     removeOldVersions([version, before.version]);
     return 0;
   }
-  if (sameVersion) throw new Error('Сервер не отвечает, подробности в logs\\server-*.log');
+  if (sameVersion)
+    throw new Error('Сервер не отвечает, подробности в logs\\server-*.log');
 
   ui.warn(`Версия ${version} не запустилась, возвращаю ${before.version}`);
   await control.pause('rollback');
   if (copy && done.length) await putBack(copy);
   env.writeJson(PATHS.current, before);
   control.resume();
-  const back = await control.waitHealthy({ version: before.version, seconds: 120 });
-  if (!back) throw new Error('Прежняя версия тоже не отвечает. Пришлите архив журналов');
-  throw new Error(`Вернулась версия ${before.version}, данные как до обновления. Пришлите архив журналов`);
+  const back = await control.waitHealthy({
+    version: before.version,
+    seconds: 120,
+  });
+  if (!back)
+    throw new Error('Прежняя версия тоже не отвечает. Пришлите архив журналов');
+  throw new Error(
+    `Вернулась версия ${before.version}, данные как до обновления. Пришлите архив журналов`,
+  );
 });

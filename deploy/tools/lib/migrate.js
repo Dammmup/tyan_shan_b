@@ -23,13 +23,17 @@ function fingerprint(dist, step) {
 
 function runScript(dist, step, uri) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(dist, step.script), ...(step.args ?? [])], {
-      // An empty working folder, so no stray .env is picked up.
-      cwd: env.PATHS.tmp,
-      env: { ...process.env, NO_COLOR: '1', MONGODB_URI: uri },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    const child = spawn(
+      process.execPath,
+      [path.join(dist, step.script), ...(step.args ?? [])],
+      {
+        // An empty working folder, so no stray .env is picked up.
+        cwd: env.PATHS.tmp,
+        env: { ...process.env, NO_COLOR: '1', MONGODB_URI: uri },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      },
+    );
     let out = '';
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
@@ -40,7 +44,12 @@ function runScript(dist, step, uri) {
         `\n=== ${new Date().toISOString()} ${step.id} (${code})\n${out}`,
       );
       if (code === 0) resolve(out);
-      else reject(new Error(`Шаг «${step.about}» не выполнен, подробности в logs\\migrations.log`));
+      else
+        reject(
+          new Error(
+            `Шаг «${step.about}» не выполнен, подробности в logs\\migrations.log`,
+          ),
+        );
     });
   });
 }
@@ -48,14 +57,18 @@ function runScript(dist, step, uri) {
 /** Steps that still have to run for the given version of the app. */
 async function pending(appDir = env.APP_DIR, uri = env.appUri()) {
   const dist = path.join(env.serverDir(appDir), 'dist');
-  const steps = env.readJson(path.join(appDir, 'migrations.json'), null) ??
+  const steps =
+    env.readJson(path.join(appDir, 'migrations.json'), null) ??
     env.readJson(path.join(appDir, 'deploy', 'migrations.json'), []);
   return withClient(uri, async (client) => {
     const db = client.db(env.DB_NAME);
     // Nothing to migrate before the first restaurant exists.
     if (!(await db.collection('organizations').countDocuments())) return [];
     const done = new Map(
-      (await db.collection(DONE).find().toArray()).map((d) => [d._id, d.fingerprint]),
+      (await db.collection(DONE).find().toArray()).map((d) => [
+        d._id,
+        d.fingerprint,
+      ]),
     );
     return steps
       .map((step) => ({ ...step, dist, fingerprint: fingerprint(dist, step) }))

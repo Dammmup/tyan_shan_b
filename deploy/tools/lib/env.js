@@ -17,7 +17,9 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 
 const APP_DIR = path.resolve(__dirname, '..', '..');
-const ROOT = path.resolve(process.env.TS_ROOT || path.join(APP_DIR, '..', '..'));
+const ROOT = path.resolve(
+  process.env.TS_ROOT || path.join(APP_DIR, '..', '..'),
+);
 
 const at = (...parts) => path.join(ROOT, ...parts);
 
@@ -105,7 +107,8 @@ function dbUri(user, password, port, db = DB_NAME) {
   );
 }
 
-const appUri = () => dbUri('tyanshan_app', secrets().dbAppPassword, settings().dbPort);
+const appUri = () =>
+  dbUri('tyanshan_app', secrets().dbAppPassword, settings().dbPort);
 const backupUri = () =>
   dbUri('tyanshan_backup', secrets().dbBackupPassword, settings().dbPort, '');
 /** Only readable by administrators: used by the tools, never by the server. */
@@ -118,7 +121,9 @@ const adminUri = () => {
 /** The server folder next to these tools, or the repository while developing. */
 function serverDir(appDir = APP_DIR) {
   const packaged = path.join(appDir, 'server');
-  return fs.existsSync(path.join(packaged, 'package.json')) ? packaged : path.resolve(appDir);
+  return fs.existsSync(path.join(packaged, 'package.json'))
+    ? packaged
+    : path.resolve(appDir);
 }
 
 /** mongodb and bcrypt come from the server's own node_modules. */

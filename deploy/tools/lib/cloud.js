@@ -26,20 +26,29 @@ async function withBucket(uri, fn) {
   );
 }
 
-const list = (bucket) => bucket.find({ 'metadata.complete': true }).sort({ uploadDate: -1 }).toArray();
+const list = (bucket) =>
+  bucket.find({ 'metadata.complete': true }).sort({ uploadDate: -1 }).toArray();
 
 /** Upload a verified local copy, read it back and compare. */
 async function upload(uri, file, meta, keepDays) {
   return withBucket(uri, async (bucket, db) => {
     const name = meta.name;
-    const existing = await bucket.find({ filename: name, 'metadata.complete': true }).toArray();
+    const existing = await bucket
+      .find({ filename: name, 'metadata.complete': true })
+      .toArray();
     if (!existing.length) {
       const stream = bucket.openUploadStream(name, {
-        metadata: { at: new Date(meta.at), sha256: meta.sha256, counts: meta.counts, complete: false },
+        metadata: {
+          at: new Date(meta.at),
+          sha256: meta.sha256,
+          counts: meta.counts,
+          complete: false,
+        },
       });
       await pipeline(fs.createReadStream(file), stream);
       const hash = createHash('sha256');
-      for await (const chunk of bucket.openDownloadStream(stream.id)) hash.update(chunk);
+      for await (const chunk of bucket.openDownloadStream(stream.id))
+        hash.update(chunk);
       if (hash.digest('hex') !== meta.sha256) {
         await bucket.delete(stream.id);
         throw new Error('Облачная копия не совпала с исходной');
@@ -50,7 +59,10 @@ async function upload(uri, file, meta, keepDays) {
     }
     // Leftovers of interrupted uploads, then copies past their time.
     const hourAgo = new Date(Date.now() - 3600_000);
-    const broken = bucket.find({ 'metadata.complete': false, uploadDate: { $lt: hourAgo } });
+    const broken = bucket.find({
+      'metadata.complete': false,
+      uploadDate: { $lt: hourAgo },
+    });
     for (const f of await broken.toArray()) await bucket.delete(f._id);
     const copies = (await list(bucket)).map((f) => ({
       id: f._id,
@@ -58,7 +70,8 @@ async function upload(uri, file, meta, keepDays) {
       at: f.metadata.at,
       size: f.length,
     }));
-    for (const old of toDelete(copies, { keepDays, maxBytes: MAX_BYTES })) await bucket.delete(old.id);
+    for (const old of toDelete(copies, { keepDays, maxBytes: MAX_BYTES }))
+      await bucket.delete(old.id);
   });
 }
 
@@ -82,7 +95,8 @@ async function download(uri, copy, file) {
       fs.createWriteStream(file),
     );
   });
-  if ((await sha256File(file)) !== copy.sha256) throw new Error('Копия скачалась с ошибкой, попробуйте ещё раз');
+  if ((await sha256File(file)) !== copy.sha256)
+    throw new Error('Копия скачалась с ошибкой, попробуйте ещё раз');
 }
 
 /** Can we write there? Used when the address is first entered. */
@@ -91,7 +105,11 @@ async function check(uri) {
     await plainUri(uri),
     async (client) => {
       const c = client.db(env.CLOUD_DB).collection('connection_check');
-      await c.updateOne({ _id: 'check' }, { $set: { at: new Date() } }, { upsert: true });
+      await c.updateOne(
+        { _id: 'check' },
+        { $set: { at: new Date() } },
+        { upsert: true },
+      );
       await c.drop().catch(() => undefined);
     },
     { serverSelectionTimeoutMS: 20_000 },

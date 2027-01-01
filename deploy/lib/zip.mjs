@@ -3,8 +3,14 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 export function zip(target, files, date = new Date()) {
-  const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
-  const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  const time =
+    (date.getHours() << 11) |
+    (date.getMinutes() << 5) |
+    (date.getSeconds() >> 1);
+  const day =
+    ((date.getFullYear() - 1980) << 9) |
+    ((date.getMonth() + 1) << 5) |
+    date.getDate();
   const parts = [];
   const directory = [];
   let offset = 0;
@@ -36,7 +42,12 @@ export function zip(target, files, date = new Date()) {
 
     const entry = Buffer.alloc(14); // comment, disk, attributes: all zero
     entry.writeUInt32LE(offset, 10);
-    directory.push(Buffer.from('PK\x01\x02\x14\x00', 'latin1'), head, entry, nameBytes);
+    directory.push(
+      Buffer.from('PK\x01\x02\x14\x00', 'latin1'),
+      head,
+      entry,
+      nameBytes,
+    );
     push(Buffer.from('PK\x03\x04', 'latin1'), head, nameBytes, body);
   }
 

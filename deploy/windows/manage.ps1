@@ -78,7 +78,7 @@ $actions = [ordered]@{
             if ((Read-Host '1: перенос из Atlas, 2: новое кафе с пустой базой') -eq '2') { $null = Invoke-Current 'accounts.js' @('owner') }
             else { $null = Invoke-Current 'import-atlas.js' }
         })
-    '7' = @('Пароли: закрыть демо-входы, сменить пароль владельца', {
+    '7' = @('Пароли: сменить демо-пароли, сменить пароль владельца', {
             $null = Invoke-Current 'accounts.js' @('demo')
             if (Read-Yes 'Сменить пароль владельца?') { $null = Invoke-Current 'accounts.js' @('password') }
         })

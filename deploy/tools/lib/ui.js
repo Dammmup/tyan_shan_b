@@ -3,7 +3,9 @@
 const readline = require('node:readline');
 
 const color = (code) => (text) =>
-  process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text;
+  process.stdout.isTTY && !process.env.NO_COLOR
+    ? `\x1b[${code}m${text}\x1b[0m`
+    : text;
 const red = color('91');
 const green = color('92');
 const yellow = color('93');
@@ -34,7 +36,10 @@ async function ask(question, { secret = false } = {}) {
     return value.trim();
   }
   if (secret) return askSecret(question);
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
   return new Promise((resolve, reject) => {
     rl.on('SIGINT', () => {
       rl.close();
@@ -109,6 +114,23 @@ function when(value) {
   return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 const megabytes = (bytes) =>
-  bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+  bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)} КБ`
+    : `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
 
-module.exports = { ask, bold, confirm, fail, green, main, megabytes, ok, red, say, two, warn, when, yellow };
+module.exports = {
+  ask,
+  bold,
+  confirm,
+  fail,
+  green,
+  main,
+  megabytes,
+  ok,
+  red,
+  say,
+  two,
+  warn,
+  when,
+  yellow,
+};

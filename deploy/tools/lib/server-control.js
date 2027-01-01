@@ -30,18 +30,21 @@ function portOpen(port) {
 /** Answer of the server's health check, or null when it does not answer. */
 function health(port, timeout = 5000) {
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/healthz', timeout }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (d) => (body += d));
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(body));
-        } catch {
-          resolve(null);
-        }
-      });
-    });
+    const req = http.get(
+      { host: '127.0.0.1', port, path: '/healthz', timeout },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (d) => (body += d));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(body));
+          } catch {
+            resolve(null);
+          }
+        });
+      },
+    );
     req.on('timeout', () => req.destroy());
     req.on('error', () => resolve(null));
   });
@@ -49,7 +52,11 @@ function health(port, timeout = 5000) {
 
 async function pause(reason) {
   const { port } = env.settings();
-  env.writeJson(env.PATHS.pause, { pid: process.pid, reason, at: new Date().toISOString() });
+  env.writeJson(env.PATHS.pause, {
+    pid: process.pid,
+    reason,
+    at: new Date().toISOString(),
+  });
   for (let i = 0; i < 120; i++) {
     if (!(await portOpen(port))) return;
     await sleep(250);

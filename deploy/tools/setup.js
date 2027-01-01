@@ -27,7 +27,15 @@ ui.main(async () => {
   });
 
   const { PATHS } = env;
-  for (const dir of [PATHS.config, PATHS.db, PATHS.backups, PATHS.state, PATHS.tmp, PATHS.logs, PATHS.app]) {
+  for (const dir of [
+    PATHS.config,
+    PATHS.db,
+    PATHS.backups,
+    PATHS.state,
+    PATHS.tmp,
+    PATHS.logs,
+    PATHS.app,
+  ]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -42,13 +50,16 @@ ui.main(async () => {
   };
   if (!old) {
     const wanted = Number(values.port) || null;
-    settings.port = await net.firstFree(wanted ? [wanted] : [80, 8080, 8081, 8090, 3080]);
+    settings.port = await net.firstFree(
+      wanted ? [wanted] : [80, 8080, 8081, 8090, 3080],
+    );
     settings.dbPort = await net.firstFree(
       values['db-port'] ? [Number(values['db-port'])] : [27117, 27118, 27119],
       '127.0.0.1',
     );
   }
-  if (!settings.address) settings.address = (await net.lanAddress())?.address ?? null;
+  if (!settings.address)
+    settings.address = (await net.lanAddress())?.address ?? null;
   if (values['mongo-bin']) settings.mongoBin = values['mongo-bin'];
   if (values['tools-bin']) settings.toolsBin = values['tools-bin'];
   env.writeJson(PATHS.settings, settings);
@@ -62,9 +73,12 @@ ui.main(async () => {
       cloudUri: null,
     });
   }
-  if (!fs.existsSync(PATHS.admin)) env.writeJson(PATHS.admin, { dbAdminPassword: secret() });
+  if (!fs.existsSync(PATHS.admin))
+    env.writeJson(PATHS.admin, { dbAdminPassword: secret() });
   if (!fs.existsSync(PATHS.keyFile)) {
-    fs.writeFileSync(PATHS.keyFile, randomBytes(512).toString('base64'), { mode: 0o400 });
+    fs.writeFileSync(PATHS.keyFile, randomBytes(512).toString('base64'), {
+      mode: 0o400,
+    });
   }
 
   // A till needs far less than MongoDB's default of half the memory.
@@ -95,5 +109,7 @@ ui.main(async () => {
     ].join('\n'),
   );
 
-  ui.ok(`Настройки готовы: сайт на порту ${settings.port}, база на порту ${settings.dbPort}`);
+  ui.ok(
+    `Настройки готовы: сайт на порту ${settings.port}, база на порту ${settings.dbPort}`,
+  );
 });

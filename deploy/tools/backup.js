@@ -16,7 +16,9 @@ const only = process.argv[2];
 ui.main(async () => {
   if (only !== '--cloud') {
     const copy = await backupLocal(only === '--local' ? 'schedule' : 'manual');
-    ui.ok(`Копия на диске сделана и проверена: ${copy.name}, ${ui.megabytes(copy.size)}, записей ${total(copy.counts)}`);
+    ui.ok(
+      `Копия на диске сделана и проверена: ${copy.name}, ${ui.megabytes(copy.size)}, записей ${total(copy.counts)}`,
+    );
   }
   if (only !== '--local') {
     if (!env.secrets().cloudUri) {

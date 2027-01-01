@@ -7,7 +7,16 @@ const HOUR = 3600_000;
  * What the owner and the cashier should see on the site. Codes only: the site
  * has the words in three languages.
  */
-function warningsFor({ now = Date.now(), upSeconds, settings, backup = {}, cloudOn, freeGb, addresses, lan }) {
+function warningsFor({
+  now = Date.now(),
+  upSeconds,
+  settings,
+  backup = {},
+  cloudOn,
+  freeGb,
+  addresses,
+  lan,
+}) {
   const out = [];
   const age = (iso) => (iso ? now - new Date(iso).getTime() : Infinity);
   const { local = {}, cloud = {}, extra = {} } = backup;

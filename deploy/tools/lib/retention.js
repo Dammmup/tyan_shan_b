@@ -8,7 +8,10 @@ const HOUR = 3600_000;
  *
  * @param {{ name: string, at: string | Date, size?: number }[]} copies
  */
-function toDelete(copies, { keepDays, now = new Date(), maxBytes = Infinity, minKeep = 5 }) {
+function toDelete(
+  copies,
+  { keepDays, now = new Date(), maxBytes = Infinity, minKeep = 5 },
+) {
   const sorted = [...copies].sort((a, b) => new Date(b.at) - new Date(a.at));
   const days = new Set();
   const drop = [];
@@ -19,7 +22,10 @@ function toDelete(copies, { keepDays, now = new Date(), maxBytes = Infinity, min
     const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
     const lastOfDay = !days.has(day);
     days.add(day);
-    const wanted = i < minKeep || age < 48 * HOUR || (lastOfDay && age < keepDays * 24 * HOUR);
+    const wanted =
+      i < minKeep ||
+      age < 48 * HOUR ||
+      (lastOfDay && age < keepDays * 24 * HOUR);
     // The newest copy stays even if it alone is over the size limit.
     const fits = i === 0 || bytes + (copy.size ?? 0) <= maxBytes;
     if (wanted && fits) bytes += copy.size ?? 0;

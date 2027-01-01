@@ -72,6 +72,7 @@ function Add-Data([string]$Node, [string]$App) {
         '2' {
             if ((Invoke-Tool $Node $App 'accounts.js' @('owner')) -eq 0) {
                 $null = Invoke-Tool $Node $App 'backup.js' @('--local')
+                $null = Invoke-Tool $Node $App 'cloud-setup.js'
             }
         }
         default { Write-Attention 'База пока пустая, войти в программу нельзя. Это делается в «Тянь-Шань управление», пункт 6' }

@@ -48,7 +48,8 @@ function pruneLogs() {
     const file = path.join(PATHS.logs, f);
     try {
       const old = Date.now() - fs.statSync(file).mtimeMs > LOG_DAYS * 24 * HOUR;
-      if (old && /^(server|host|backup|agent)-.*\.log$|^mongod\.log\./.test(f)) fs.rmSync(file);
+      if (old && /^(server|host|backup|agent)-.*\.log$|^mongod\.log\./.test(f))
+        fs.rmSync(file);
     } catch {
       /* in use */
     }
@@ -115,7 +116,10 @@ class Kept {
 function extraEnv() {
   const out = {};
   if (!fs.existsSync(PATHS.serverEnv)) return out;
-  for (const line of fs.readFileSync(PATHS.serverEnv, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+  for (const line of fs
+    .readFileSync(PATHS.serverEnv, 'utf8')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)) {
     const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
     if (m) out[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
   }
@@ -128,7 +132,10 @@ const server = new Kept('server', () => {
   const s = env.settings();
   const keys = env.secrets();
   return {
-    args: [path.join(__dirname, 'server-child.js'), path.join(appDir, 'server')],
+    args: [
+      path.join(__dirname, 'server-child.js'),
+      path.join(appDir, 'server'),
+    ],
     cwd: path.join(appDir, 'server'),
     env: {
       ...process.env,
@@ -153,7 +160,11 @@ const server = new Kept('server', () => {
 const agent = new Kept('agent', () => {
   const a = env.readJson(PATHS.printAgent);
   if (!a?.enabled) return null;
-  return { args: a.args, cwd: a.cwd, env: { ...process.env, NO_COLOR: '1', ...a.env } };
+  return {
+    args: a.args,
+    cwd: a.cwd,
+    env: { ...process.env, NO_COLOR: '1', ...a.env },
+  };
 });
 
 const ownVersion = env.currentVersion()?.version;
@@ -201,11 +212,15 @@ async function watchServer() {
 let backupJob = null;
 function runBackup(flag) {
   const out = logStream('backup');
-  backupJob = spawn(process.execPath, [path.join(__dirname, 'backup.js'), flag], {
-    env: { ...process.env, TS_ROOT: env.ROOT, NO_COLOR: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  });
+  backupJob = spawn(
+    process.execPath,
+    [path.join(__dirname, 'backup.js'), flag],
+    {
+      env: { ...process.env, TS_ROOT: env.ROOT, NO_COLOR: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
+  );
   const timer = setTimeout(() => backupJob?.kill('SIGKILL'), 30 * MINUTE);
   backupJob.stdout.on('data', out);
   backupJob.stderr.on('data', out);
@@ -232,7 +247,11 @@ function scheduleBackups() {
   }
   // Behind the disk copy because there was no internet: try every 15 minutes.
   const behind = local.lastOkAt && cloud.lastOkAt !== local.lastOkAt;
-  if (env.secrets().cloudUri && behind && since(cloud.lastAttemptAt) >= 15 * MINUTE) {
+  if (
+    env.secrets().cloudUri &&
+    behind &&
+    since(cloud.lastAttemptAt) >= 15 * MINUTE
+  ) {
     runBackup('--cloud');
   }
 }
@@ -258,7 +277,11 @@ async function writeHealth() {
     addresses: interfaces().map((i) => i.address),
     lan: (await lanAddress())?.address ?? null,
   });
-  env.writeJson(PATHS.health, { at: new Date().toISOString(), version: ownVersion, warnings });
+  env.writeJson(PATHS.health, {
+    at: new Date().toISOString(),
+    version: ownVersion,
+    warnings,
+  });
 }
 
 // ---------------------------------------------------------------- run

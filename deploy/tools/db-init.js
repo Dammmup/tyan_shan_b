@@ -28,19 +28,30 @@ async function createFirstUser(port, password) {
     const admin = client.db('admin');
     try {
       await admin.command({
-        replSetInitiate: { _id: REPLICA_SET, members: [{ _id: 0, host: `127.0.0.1:${port}` }] },
+        replSetInitiate: {
+          _id: REPLICA_SET,
+          members: [{ _id: 0, host: `127.0.0.1:${port}` }],
+        },
       });
     } catch (err) {
       if (err.codeName !== 'AlreadyInitialized') throw err;
     }
     await waitPrimary(client);
-    await admin.command({ createUser: 'tyanshan_admin', pwd: password, roles: ['root'] });
+    await admin.command({
+      createUser: 'tyanshan_admin',
+      pwd: password,
+      roles: ['root'],
+    });
   });
 }
 
 async function upsertUser(admin, name, pwd, roles) {
   const { users } = await admin.command({ usersInfo: name });
-  await admin.command({ [users.length ? 'updateUser' : 'createUser']: name, pwd, roles });
+  await admin.command({
+    [users.length ? 'updateUser' : 'createUser']: name,
+    pwd,
+    roles,
+  });
 }
 
 ui.main(async () => {
@@ -49,14 +60,19 @@ ui.main(async () => {
   const { dbAdminPassword } = env.readJson(env.PATHS.admin);
 
   for (let i = 0; !(await portOpen(dbPort)); i++) {
-    if (i > 120) throw new Error('База не запустилась, подробности в logs\\mongod.log');
+    if (i > 120)
+      throw new Error('База не запустилась, подробности в logs\\mongod.log');
     await sleep(500);
   }
 
   try {
-    await withClient(env.adminUri(), (c) => c.db('admin').command({ ping: 1 }), {
-      serverSelectionTimeoutMS: 5000,
-    });
+    await withClient(
+      env.adminUri(),
+      (c) => c.db('admin').command({ ping: 1 }),
+      {
+        serverSelectionTimeoutMS: 5000,
+      },
+    );
   } catch {
     await createFirstUser(dbPort, dbAdminPassword);
   }

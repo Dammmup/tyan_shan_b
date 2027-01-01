@@ -30,7 +30,10 @@ async function withClient(uri, fn, options = {}) {
  * DNS server. So the lookup happens here, through public resolvers first.
  */
 async function plainUri(uri) {
-  const m = /^mongodb\+srv:\/\/(?:([^@/]*)@)?([^/?]+)(?:\/([^?]*))?(?:\?(.*))?$/.exec(uri.trim());
+  const m =
+    /^mongodb\+srv:\/\/(?:([^@/]*)@)?([^/?]+)(?:\/([^?]*))?(?:\?(.*))?$/.exec(
+      uri.trim(),
+    );
   if (!m) return uri.trim();
   const [, auth, host, db = '', query = ''] = m;
 
@@ -52,7 +55,9 @@ async function plainUri(uri) {
       lastError = err;
     }
   }
-  throw new Error(`Не удалось найти облачную базу по адресу ${host}: ${lastError.code || lastError.message}`);
+  throw new Error(
+    `Не удалось найти облачную базу по адресу ${host}: ${lastError.code || lastError.message}`,
+  );
 }
 
 /** The database name written in an address, if any. */
@@ -70,20 +75,28 @@ function explain(err) {
   if (/bad auth|Authentication failed|AuthenticationFailed/i.test(text)) {
     return 'Atlas не принял имя или пароль из строки подключения';
   }
-  if (/whitelist|allowlist|Server selection timed out|ReplicaSetNoPrimary|ECONNRESET|alert internal error/i.test(text)) {
+  if (
+    /whitelist|allowlist|Server selection timed out|ReplicaSetNoPrimary|ECONNRESET|alert internal error/i.test(
+      text,
+    )
+  ) {
     return (
       'Облачная база не отвечает. Проверьте интернет и раздел Network Access в Atlas: ' +
       'адрес этого компьютера должен быть разрешён'
     );
   }
-  if (/ENOTFOUND|EAI_AGAIN|ETIMEOUT|ECONNREFUSED/i.test(text)) return 'Нет связи с облачной базой, проверьте интернет';
+  if (/ENOTFOUND|EAI_AGAIN|ETIMEOUT|ECONNREFUSED/i.test(text))
+    return 'Нет связи с облачной базой, проверьте интернет';
   return err.message || String(err);
 }
 
 /** Run mongodump / mongorestore. The password goes through a file, not the command line. */
 async function runTool(name, uri, args) {
   fs.mkdirSync(env.PATHS.tmp, { recursive: true });
-  const config = path.join(env.PATHS.tmp, `${name}-${randomBytes(6).toString('hex')}.yaml`);
+  const config = path.join(
+    env.PATHS.tmp,
+    `${name}-${randomBytes(6).toString('hex')}.yaml`,
+  );
   fs.writeFileSync(config, `uri: ${JSON.stringify(uri)}\n`, { mode: 0o600 });
   try {
     return await new Promise((resolve, reject) => {
@@ -100,7 +113,9 @@ async function runTool(name, uri, args) {
       child.on('close', (code) => {
         if (code === 0) return resolve(log);
         const last = log.trim().split(/\r?\n/).slice(-3).join(' | ');
-        reject(new Error(`${name} завершился с ошибкой (${code}): ${maskUri(last)}`));
+        reject(
+          new Error(`${name} завершился с ошибкой (${code}): ${maskUri(last)}`),
+        );
       });
     });
   } finally {
@@ -133,7 +148,8 @@ async function collections(db) {
 
 async function counts(db) {
   const out = {};
-  for (const name of await collections(db)) out[name] = await db.collection(name).countDocuments();
+  for (const name of await collections(db))
+    out[name] = await db.collection(name).countDocuments();
   return out;
 }
 
@@ -143,7 +159,11 @@ async function fingerprints(db) {
   for (const name of await collections(db)) {
     const hash = createHash('sha256');
     let n = 0;
-    const cursor = db.collection(name).find({}, { raw: true }).sort({ _id: 1 }).batchSize(500);
+    const cursor = db
+      .collection(name)
+      .find({}, { raw: true })
+      .sort({ _id: 1 })
+      .batchSize(500);
     for await (const doc of cursor) {
       hash.update(doc);
       n += 1;

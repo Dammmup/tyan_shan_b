@@ -4,14 +4,21 @@ const dgram = require('node:dgram');
 const net = require('node:net');
 const os = require('node:os');
 
-const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|tailscale|zerotier|loopback|radmin|hamachi|vpn/i;
+const VIRTUAL =
+  /vethernet|virtualbox|vmware|hyper-v|wsl|docker|tailscale|zerotier|loopback|radmin|hamachi|vpn/i;
 
 function interfaces() {
   const out = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) {
     for (const a of list ?? []) {
-      if (a.family !== 'IPv4' || a.internal || a.address.startsWith('169.254.')) continue;
-      out.push({ name, address: a.address, mac: a.mac, virtual: VIRTUAL.test(name) });
+      if (a.family !== 'IPv4' || a.internal || a.address.startsWith('169.254.'))
+        continue;
+      out.push({
+        name,
+        address: a.address,
+        mac: a.mac,
+        virtual: VIRTUAL.test(name),
+      });
     }
   }
   return out;
@@ -36,7 +43,11 @@ async function lanAddress() {
   const routed = await routedAddress();
   return (
     list.find((i) => i.address === routed && !i.virtual) ||
-    list.find((i) => !i.virtual && /^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(i.address)) ||
+    list.find(
+      (i) =>
+        !i.virtual &&
+        /^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(i.address),
+    ) ||
     list.find((i) => i.address === routed) ||
     null
   );
@@ -47,7 +58,9 @@ function portFree(port, host = '0.0.0.0') {
   return new Promise((resolve) => {
     const s = net.createServer();
     s.once('error', () => resolve(false));
-    s.listen({ port, host, exclusive: true }, () => s.close(() => resolve(true)));
+    s.listen({ port, host, exclusive: true }, () =>
+      s.close(() => resolve(true)),
+    );
   });
 }
 
@@ -56,6 +69,7 @@ async function firstFree(ports, host) {
   throw new Error(`Заняты все порты: ${ports.join(', ')}`);
 }
 
-const siteUrl = (address, port) => `http://${address}${port === 80 ? '' : `:${port}`}`;
+const siteUrl = (address, port) =>
+  `http://${address}${port === 80 ? '' : `:${port}`}`;
 
 module.exports = { firstFree, interfaces, lanAddress, portFree, siteUrl };
