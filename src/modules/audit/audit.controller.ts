@@ -19,11 +19,14 @@ export class AuditController {
     @Query('restaurantId') restaurantId?: string,
     @Query('limit') limit?: string,
     @Query('skip') skip?: string,
+    @Query('userId') userId?: string,
+    @Query('actions') actions?: string,
   ) {
-    const rid = resolveRestaurantId(user, restaurantId);
     return this.auditService.list({
       organizationId: user.organizationId,
-      restaurantId: rid,
+      restaurantId: resolveRestaurantId(user, restaurantId),
+      userId: userId || undefined,
+      actions: actions?.split(',').filter(Boolean),
       limit: limit ? Number(limit) : 50,
       skip: skip ? Number(skip) : 0,
     });

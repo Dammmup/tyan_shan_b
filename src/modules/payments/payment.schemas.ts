@@ -220,9 +220,16 @@ export class Refund extends FiscalFields {
   })
   shiftId!: Types.ObjectId | null;
 
-  /** What is being returned: a deposit before payment, or a settled sale. */
+  /** Kind of the payment the money came from. */
   @Prop({ type: String, enum: PAYMENT_KIND_VALUES, default: PaymentKind.SALE })
   kind!: PaymentKind;
+
+  /**
+   * True when a paid bill is given back. False for a deposit returned before the
+   * bill was paid, which was never revenue.
+   */
+  @Prop({ default: false })
+  afterSale!: boolean;
 
   /** How the money went back; SPLIT is broken down in `splits`. */
   @Prop({ type: String, enum: PaymentMethod, default: PaymentMethod.CASH })

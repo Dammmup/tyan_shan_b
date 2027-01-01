@@ -279,5 +279,6 @@ export class Order {
 export const OrderSchema = SchemaFactory.createForClass(Order);
 OrderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 });
 OrderSchema.index({ shiftId: 1, status: 1 });
+OrderSchema.index({ restaurantId: 1, paidAt: -1 });
 OrderSchema.index({ restaurantId: 1, precheckPrintedAt: -1 });
 OrderSchema.index({ tableId: 1, status: 1 });

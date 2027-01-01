@@ -158,6 +158,7 @@ export class RefundsService {
         restaurantId: order.restaurantId,
         shiftId: shift._id,
         kind: payment.kind,
+        afterSale: true,
         method: splits.length > 1 ? PaymentMethod.SPLIT : splits[0].method,
         splits,
         amountTiyns: amount,

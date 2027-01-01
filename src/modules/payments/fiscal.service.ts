@@ -19,6 +19,7 @@ import { registerLock } from '../../common/utils/keyed-lock';
 import { formatTenge, tiynsToTengeDisplay } from '../../common/utils/money';
 import { totalsByMethod } from '../../common/utils/payments';
 import { cafeTitle, dishLabel, orderNumber } from '../../common/utils/ticket';
+import { safeTimeZone } from '../../common/utils/time';
 import { EventsGateway } from '../events/events.gateway';
 import { Table, TableDocument } from '../halls/hall-table.schema';
 import {
@@ -821,10 +822,7 @@ export class FiscalService
             ]),
       receivedCashTiyns: isRefund(doc) ? null : doc.receivedCashTiyns,
       changeTiyns: isRefund(doc) ? 0 : doc.changeTiyns,
-      printedAt: localTime(
-        createdAt(doc),
-        restaurant?.timezone || 'Asia/Almaty',
-      ),
+      printedAt: localTime(createdAt(doc), safeTimeZone(restaurant?.timezone)),
     });
   }
 

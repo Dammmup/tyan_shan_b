@@ -28,6 +28,7 @@ export class ReportsController {
       dateFrom: q.dateFrom,
       dateTo: q.dateTo,
       shiftId: q.shiftId,
+      limit: q.limit,
     };
   }
 
