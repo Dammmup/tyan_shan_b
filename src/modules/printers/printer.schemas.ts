@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import {
   PrintJobStatus,
   ProductionCenter,
@@ -16,7 +16,7 @@ export class Printer {
   name!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -24,7 +24,7 @@ export class Printer {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,
@@ -52,7 +52,7 @@ export const PrinterSchema = SchemaFactory.createForClass(Printer);
 @Schema({ timestamps: true, collection: 'print_jobs' })
 export class PrintJob {
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -60,20 +60,25 @@ export class PrintJob {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,
   })
   restaurantId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Printer', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Printer', default: null })
   printerId!: Types.ObjectId | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Order',
+    required: true,
+    index: true,
+  })
   orderId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'KitchenOrder', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'KitchenOrder', default: null })
   kitchenOrderId!: Types.ObjectId | null;
 
   @Prop({ type: String, enum: PRODUCTION_CENTER_VALUES, required: true })
@@ -108,7 +113,7 @@ export const PrintJobSchema = SchemaFactory.createForClass(PrintJob);
 @Schema({ timestamps: true, collection: 'printer_agent_tokens' })
 export class PrinterAgentToken {
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -116,7 +121,7 @@ export class PrinterAgentToken {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,

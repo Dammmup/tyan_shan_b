@@ -13,6 +13,7 @@ describe('PricingService.computeOrderTotals', () => {
     null as never,
     null as never,
     null as never,
+    null as never,
   );
 
   const line = (lineTotalTiyns: number, status = OrderItemStatus.NEW) => ({
@@ -99,5 +100,31 @@ describe('PricingService.computeOrderTotals', () => {
     );
 
     expect(net).toBe(totals.totalTiyns);
+  });
+
+  it('rounds the bill to whole tenge when the house rule says so', () => {
+    const cases: Array<[number[], number, number]> = [
+      [[1_234_00, 777_00], 201_10, 10],
+      [[333_00], 23_31, 10],
+      [[1_250_50], 0, 10],
+    ];
+    for (const [lines, discount, percent] of cases) {
+      const t = pricing.computeOrderTotals(
+        lines.map((v) => line(v)),
+        discount,
+        percent,
+        true,
+      );
+      expect(t.totalTiyns % 100).toBe(0);
+      expect(t.totalTiyns).toBe(
+        t.subtotalTiyns - t.discountTiyns + t.serviceChargeTiyns,
+      );
+    }
+  });
+
+  it('adds nothing for rounding when there is no service charge', () => {
+    const t = pricing.computeOrderTotals([line(1_250_50)], 0, 0, true);
+    expect(t.serviceChargeTiyns).toBe(0);
+    expect(t.totalTiyns).toBe(1_250_50);
   });
 });

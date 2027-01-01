@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { Permission } from '../../common/enums';
 
 export type RoleDocument = HydratedDocument<Role>;
@@ -13,7 +13,7 @@ export class Role {
   permissions!: string[];
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,

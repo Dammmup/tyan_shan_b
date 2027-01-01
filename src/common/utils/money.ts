@@ -7,6 +7,22 @@ export function tiynsToTengeDisplay(tiyns: number): number {
   return Math.trunc(tiyns) / 100;
 }
 
+/** "12 500 ₸" — the one way amounts are written on tickets and in messages. */
+export function formatTenge(tiyns: number): string {
+  const value = Math.trunc(tiyns) || 0;
+  const [intPart, frac = '00'] = Math.abs(value / 100)
+    .toFixed(2)
+    .split('.');
+  const spaced = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const sign = value < 0 ? '−' : '';
+  return `${sign}${spaced}${frac === '00' ? '' : `,${frac}`} ₸`;
+}
+
+/** Nearest whole tenge, in tiyns. There is no coin below one tenge. */
+export function roundToTenge(tiyns: number): number {
+  return Math.round(tiyns / 100) * 100;
+}
+
 export function applyPercentDiscount(
   amountTiyns: number,
   percent: number,

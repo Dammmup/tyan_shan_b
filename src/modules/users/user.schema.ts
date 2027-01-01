@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { UserStatus } from '../../common/enums';
 
 export type UserDocument = HydratedDocument<User>;
@@ -22,18 +22,23 @@ export class User {
   @Prop({ select: false })
   pinCode?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Role', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Role', required: true })
   roleId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
   })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', default: null, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Restaurant',
+    default: null,
+    index: true,
+  })
   restaurantId!: Types.ObjectId | null;
 
   @Prop({ type: String, enum: UserStatus, default: UserStatus.ACTIVE })

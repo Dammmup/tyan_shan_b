@@ -1,41 +1,75 @@
 /**
- * Webkassa (KZ) HTTP client.
+ * Webkassa (KZ) HTTP client, API v4.
  *
- * Endpoint paths are configurable because Webkassa exposes several API
- * generations (v1 `/api/Check`, v4 `/api/v4/...`) and a cabinet may be issued
- * either. Defaults match the v1 shape from the public Postman collection; if
- * your cabinet differs, override the paths in the restaurant's fiscal settings
- * rather than patching this file.
+ * Written against the integrators' documentation for protocol 2.0.4
+ * (documenter.getpostman.com/view/48749526/2sBXc8o3JF, December 2026). Paths can
+ * be overridden in the restaurant's fiscal settings if a cabinet differs.
  */
 export type WebkassaConfig = {
+  /** Host of the cabinet, e.g. https://devkkm.webkassa.kz */
   apiUrl: string;
   login: string;
   password: string;
   cashboxUniqueNumber: string;
-  apiKey?: string;
+  /** Issued by Webkassa to the integrator; every request needs it. */
+  apiKey: string;
   checkPath?: string;
   zReportPath?: string;
   xReportPath?: string;
   moneyOperationPath?: string;
+  /** How long to wait for an answer before treating it as no connection. */
+  timeoutMs?: number;
 };
+
+/** 0 = not subject to VAT, 100 = VAT. */
+export const TAX_TYPE_NONE = 0;
+export const TAX_TYPE_VAT = 100;
+
+/** 0 = goods, 1 = work, 2 = service. */
+export const POSITION_GOODS = 0;
+export const POSITION_SERVICE = 2;
+
+/** Piece. */
+export const UNIT_PIECE = 796;
+
+/** Keep two decimals: our totals are already exact, nothing may be re-rounded. */
+export const ROUND_TWO_DECIMALS = 0;
+
+export const PAYMENT_CASH = 0;
+export const PAYMENT_CARD = 1;
 
 export type WebkassaPosition = {
   Count: number;
   Price: number;
-  TaxPercent: number;
+  Discount: number;
+  Markup: number;
   TaxType: number;
+  TaxPercent: number;
+  /** VAT inside the position, in tenge. */
+  Tax: number;
   PositionName: string;
   PositionType: number;
-  UnitCode?: number;
-  /** Per-position discount in tenge (already allocated from the order level). */
-  Discount?: number;
-  Markup?: number;
+  UnitCode: number;
 };
 
-export type WebkassaPayment = {
-  /** 0 = cash, 1 = card. */
-  PaymentType: number;
+/** Discount (1) or markup (2) on the whole receipt. */
+export type WebkassaModifier = {
   Sum: number;
+  Text: string;
+  Type: 1 | 2;
+  TaxType: number;
+  TaxPercent: number;
+  Tax: number;
+};
+
+export type WebkassaPayment = { PaymentType: number; Sum: number };
+
+export type ReturnBasis = {
+  dateTime: string;
+  total: number;
+  checkNumber: string;
+  registrationNumber: string;
+  isOffline: boolean;
 };
 
 /** 2 = sale, 3 = refund (Webkassa OperationType). */
@@ -46,256 +80,317 @@ export const WEBKASSA_OPERATION_REFUND = 3;
 export const WEBKASSA_MONEY_DEPOSIT = 0;
 export const WEBKASSA_MONEY_WITHDRAWAL = 1;
 
-export type WebkassaCheckResult = {
-  ok: boolean;
-  checkNumber?: string;
-  ticketUrl?: string;
-  ticketPrintUrl?: string;
+export const WEBKASSA_ERROR = {
+  SESSION_EXPIRED: 2,
+  NOT_AUTHORIZED: 3,
+  SHIFT_OVER_24H: 11,
+  SHIFT_ALREADY_CLOSED: 12,
+  NO_OPEN_SHIFT: 13,
+  DUPLICATE_EXTERNAL_NUMBER: 14,
+  UNAVAILABLE: 505,
+} as const;
+
+export type PrintLine = {
+  kind: 'text' | 'qr' | 'image';
+  value: string;
+  bold: boolean;
+};
+
+export type WebkassaTicket = {
+  /** The fiscal sign («ФП»). */
+  checkNumber: string;
+  /** Sequence number within the shift. */
+  checkOrderNumber?: string;
   shiftNumber?: string;
   dateTime?: string;
-  fiscalSign?: string;
-  cashboxRegistrationNumber?: string;
-  cashboxIdentityNumber?: string;
+  offline: boolean;
+  total?: number;
+  registrationNumber?: string;
+  uniqueNumber?: string;
+  identityNumber?: string;
+  address?: string;
+  addressKz?: string;
   ofdName?: string;
+  ofdNameKz?: string;
+  ofdHost?: string;
   taxPayerName?: string;
   taxPayerBin?: string;
-  raw?: unknown;
-  error?: string;
+  ticketUrl?: string;
+  ticketPrintUrl?: string;
+  /** Ready-made receipt in Kazakh and Russian, when the provider returns it. */
+  printLines: PrintLine[];
 };
 
-export type WebkassaReportResult = {
-  ok: boolean;
+export type WebkassaReport = {
   reportNumber?: string;
   shiftNumber?: string;
-  ticketUrl?: string;
-  raw?: unknown;
-  error?: string;
 };
-
-const DEFAULT_API = 'https://devwkassa.webkassa.kz/api';
-const DEFAULT_PATHS = {
-  check: '/Check',
-  zReport: '/ZReport',
-  xReport: '/XReport',
-  moneyOperation: '/MoneyOperation',
-};
-
-function baseUrl(cfg: WebkassaConfig): string {
-  return (cfg.apiUrl || DEFAULT_API).replace(/\/$/, '');
-}
-
-function join(base: string, path: string): string {
-  return base + (path.startsWith('/') ? path : '/' + path);
-}
-
-function headers(cfg: WebkassaConfig): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    ...(cfg.apiKey ? { 'X-API-KEY': cfg.apiKey } : {}),
-  };
-}
-
-type WebkassaEnvelope = {
-  Data?: Record<string, unknown>;
-  Errors?: Array<{ Text?: string; Code?: number }>;
-};
-
-function errorText(
-  data: WebkassaEnvelope,
-  status: number,
-  what: string,
-): string {
-  const texts = (data?.Errors ?? [])
-    .map((e) => (e?.Code ? `[${e.Code}] ` : '') + (e?.Text ?? ''))
-    .map((t) => t.trim())
-    .filter(Boolean);
-  return texts.join('; ') || `${what} failed HTTP ${status}`;
-}
-
-async function post(
-  cfg: WebkassaConfig,
-  path: string,
-  body: unknown,
-): Promise<{ res: Response; data: WebkassaEnvelope }> {
-  const res = await fetch(join(baseUrl(cfg), path), {
-    method: 'POST',
-    headers: headers(cfg),
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => ({}))) as WebkassaEnvelope;
-  return { res, data };
-}
-
-const str = (v: unknown): string | undefined =>
-  v === undefined || v === null || v === '' ? undefined : String(v);
-
-export async function webkassaAuthorize(cfg: WebkassaConfig): Promise<string> {
-  const { res, data } = await post(cfg, '/Authorize', {
-    Login: cfg.login,
-    Password: cfg.password,
-  });
-  const token = str((data?.Data as { Token?: string } | undefined)?.Token);
-  if (!res.ok || !token) {
-    throw new Error(errorText(data, res.status, 'Authorize'));
-  }
-  return token;
-}
-
-export async function webkassaCheck(params: {
-  cfg: WebkassaConfig;
-  token: string;
-  positions: WebkassaPosition[];
-  payments: WebkassaPayment[];
-  externalCheckNumber: string;
-  externalOrderNumber: string;
-  operationType?: number;
-  /** Change handed back to the guest, in tenge. */
-  change?: number;
-}): Promise<WebkassaCheckResult> {
-  const { cfg } = params;
-  const { res, data } = await post(cfg, cfg.checkPath || DEFAULT_PATHS.check, {
-    Token: params.token,
-    CashboxUniqueNumber: cfg.cashboxUniqueNumber,
-    OperationType: params.operationType ?? WEBKASSA_OPERATION_SALE,
-    Positions: params.positions,
-    Payments: params.payments,
-    Change: params.change ?? 0,
-    ExternalCheckNumber: params.externalCheckNumber,
-    ExternalOrderNumber: params.externalOrderNumber,
-  });
-
-  if (!res.ok || data?.Errors?.length) {
-    return {
-      ok: false,
-      error: errorText(data, res.status, 'Check'),
-      raw: data,
-    };
-  }
-
-  const d = (data?.Data ?? {}) as Record<string, unknown>;
-  const cashbox = (d.Cashbox ?? {}) as Record<string, unknown>;
-  const ofd = (cashbox.Ofd ?? {}) as Record<string, unknown>;
-  const taxPayer = (cashbox.TaxPayer ?? d.TaxPayer ?? {}) as Record<
-    string,
-    unknown
-  >;
-
-  return {
-    ok: true,
-    checkNumber:
-      str(d.CheckNumber) ??
-      str(d.CheckOrderNumber) ??
-      params.externalCheckNumber,
-    ticketUrl: str(d.TicketUrl),
-    ticketPrintUrl: str(d.TicketPrintUrl),
-    shiftNumber: str(d.ShiftNumber),
-    dateTime: str(d.DateTime),
-    fiscalSign: str(d.FiscalSign) ?? str(d.CheckSign),
-    cashboxRegistrationNumber: str(cashbox.RegistrationNumber),
-    cashboxIdentityNumber:
-      str(cashbox.IdentityNumber) ?? str(cashbox.UniqueNumber),
-    ofdName: str(ofd.Name),
-    taxPayerName: str(taxPayer.Name),
-    taxPayerBin: str(taxPayer.Bin) ?? str(taxPayer.Iin),
-    raw: data,
-  };
-}
-
-/** Close the fiscal shift on the cash register. This is what reaches the OFD. */
-export async function webkassaZReport(params: {
-  cfg: WebkassaConfig;
-  token: string;
-}): Promise<WebkassaReportResult> {
-  const { cfg } = params;
-  const { res, data } = await post(
-    cfg,
-    cfg.zReportPath || DEFAULT_PATHS.zReport,
-    {
-      Token: params.token,
-      CashboxUniqueNumber: cfg.cashboxUniqueNumber,
-    },
-  );
-  if (!res.ok || data?.Errors?.length) {
-    return {
-      ok: false,
-      error: errorText(data, res.status, 'ZReport'),
-      raw: data,
-    };
-  }
-  const d = (data?.Data ?? {}) as Record<string, unknown>;
-  return {
-    ok: true,
-    reportNumber: str(d.ReportNumber) ?? str(d.ZReportNumber),
-    shiftNumber: str(d.ShiftNumber),
-    ticketUrl: str(d.TicketUrl),
-    raw: data,
-  };
-}
-
-/** Interim totals; does not close the shift. */
-export async function webkassaXReport(params: {
-  cfg: WebkassaConfig;
-  token: string;
-}): Promise<WebkassaReportResult> {
-  const { cfg } = params;
-  const { res, data } = await post(
-    cfg,
-    cfg.xReportPath || DEFAULT_PATHS.xReport,
-    {
-      Token: params.token,
-      CashboxUniqueNumber: cfg.cashboxUniqueNumber,
-    },
-  );
-  if (!res.ok || data?.Errors?.length) {
-    return {
-      ok: false,
-      error: errorText(data, res.status, 'XReport'),
-      raw: data,
-    };
-  }
-  const d = (data?.Data ?? {}) as Record<string, unknown>;
-  return {
-    ok: true,
-    reportNumber: str(d.ReportNumber),
-    shiftNumber: str(d.ShiftNumber),
-    ticketUrl: str(d.TicketUrl),
-    raw: data,
-  };
-}
 
 /**
- * Mirror a drawer deposit/withdrawal to the register, so the cash line of the
- * Z-report matches what the POS counted.
+ * `offline`  — no answer, or the service is down: send the same thing again.
+ * `rejected` — the service answered no: sending it again changes nothing.
  */
-export async function webkassaMoneyOperation(params: {
-  cfg: WebkassaConfig;
-  token: string;
-  operationType: number;
-  /** Amount in tenge. */
-  sum: number;
-  externalCheckNumber?: string;
-}): Promise<WebkassaReportResult> {
-  const { cfg } = params;
-  const { res, data } = await post(
-    cfg,
-    cfg.moneyOperationPath || DEFAULT_PATHS.moneyOperation,
-    {
-      Token: params.token,
-      CashboxUniqueNumber: cfg.cashboxUniqueNumber,
-      OperationType: params.operationType,
-      Sum: params.sum,
-      ...(params.externalCheckNumber
-        ? { ExternalCheckNumber: params.externalCheckNumber }
-        : {}),
-    },
-  );
-  if (!res.ok || data?.Errors?.length) {
+export class WebkassaError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'offline' | 'rejected',
+    readonly code?: number,
+  ) {
+    super(message);
+    this.name = 'WebkassaError';
+  }
+}
+
+const DEFAULT_TIMEOUT_MS = 15_000;
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const PATHS = {
+  authorize: '/api/v4/Authorize',
+  check: '/api/v4/check',
+  zReport: '/api/v4/ZReport',
+  xReport: '/api/v4/XReport',
+  moneyOperation: '/api/v4/MoneyOperation',
+  ticketByExternalNumber: '/api/v4/Ticket/GetTicketByExternalCheckNumber',
+  printFormat: '/api/v4/Ticket/PrintFormat',
+};
+
+type Json = Record<string, unknown>;
+type Envelope = {
+  Data?: Json | null;
+  Errors?: Array<{ Text?: string; Code?: number }> | null;
+};
+
+const str = (v: unknown): string | undefined =>
+  typeof v === 'string' || typeof v === 'number'
+    ? String(v) || undefined
+    : undefined;
+const obj = (v: unknown): Json =>
+  v && typeof v === 'object' ? (v as Json) : {};
+
+/** Older settings were saved with `/api` on the end, overrides without it. */
+export function endpoint(
+  cfg: WebkassaConfig,
+  fallback: string,
+  override?: string,
+): string {
+  const host = cfg.apiUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api(\/v\d+)?$/, '');
+  const custom = override?.trim();
+  if (!custom) return host + fallback;
+  const path = custom.startsWith('/') ? custom : `/${custom}`;
+  return host + (path.startsWith('/api') ? path : `/api${path}`);
+}
+
+export class WebkassaClient {
+  private token: { value: string; issuedAt: number } | null = null;
+
+  constructor(private readonly cfg: WebkassaConfig) {}
+
+  /** POST with the session token; a stale session is renewed once. */
+  private async call(path: string, body: Json): Promise<Json> {
+    try {
+      return await this.post(path, { Token: await this.session(), ...body });
+    } catch (e) {
+      const expired =
+        e instanceof WebkassaError &&
+        (e.code === WEBKASSA_ERROR.SESSION_EXPIRED ||
+          e.code === WEBKASSA_ERROR.NOT_AUTHORIZED);
+      if (!expired) throw e;
+      this.token = null;
+      return this.post(path, { Token: await this.session(), ...body });
+    }
+  }
+
+  private async session(): Promise<string> {
+    if (this.token && Date.now() - this.token.issuedAt < TOKEN_TTL_MS) {
+      return this.token.value;
+    }
+    const data = await this.post(endpoint(this.cfg, PATHS.authorize), {
+      Login: this.cfg.login,
+      Password: this.cfg.password,
+    });
+    const value = str(data.Token);
+    if (!value) {
+      throw new WebkassaError('Webkassa не выдала сессию', 'rejected');
+    }
+    this.token = { value, issuedAt: Date.now() };
+    return value;
+  }
+
+  private async post(url: string, body: Json): Promise<Json> {
+    let res: Response;
+    let envelope: Envelope;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': this.cfg.apiKey,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      });
+      envelope = (await res.json().catch(() => null)) as Envelope;
+    } catch {
+      throw new WebkassaError('Нет связи с Webkassa', 'offline');
+    }
+    const error = envelope?.Errors?.[0];
+    if (error) {
+      const code = error.Code;
+      const down = code === WEBKASSA_ERROR.UNAVAILABLE || code === -1;
+      throw new WebkassaError(
+        `${code !== undefined ? `[${code}] ` : ''}${error.Text?.trim() || 'Webkassa отклонила запрос'}`,
+        down ? 'offline' : 'rejected',
+        code,
+      );
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new WebkassaError(
+        'Webkassa не приняла ключ API. Проверьте его в настройках.',
+        'rejected',
+      );
+    }
+    if (!res.ok || !envelope) {
+      throw new WebkassaError(
+        `Webkassa ответила ошибкой ${res.status}`,
+        res.status >= 500 || !envelope ? 'offline' : 'rejected',
+      );
+    }
+    return obj(envelope.Data);
+  }
+
+  async check(params: {
+    operationType: number;
+    positions: WebkassaPosition[];
+    modifiers: WebkassaModifier[];
+    payments: WebkassaPayment[];
+    externalCheckNumber: string;
+    externalOrderNumber: string;
+    returnBasis?: ReturnBasis;
+  }): Promise<WebkassaTicket> {
+    const data = await this.call(
+      endpoint(this.cfg, PATHS.check, this.cfg.checkPath),
+      {
+        CashboxUniqueNumber: this.cfg.cashboxUniqueNumber,
+        OperationType: params.operationType,
+        Positions: params.positions,
+        ...(params.modifiers.length
+          ? { TicketModifiers: params.modifiers }
+          : {}),
+        Payments: params.payments,
+        // Tenders equal the total exactly, so there is never change to report.
+        Change: 0,
+        RoundType: ROUND_TWO_DECIMALS,
+        ExternalCheckNumber: params.externalCheckNumber,
+        ExternalOrderNumber: params.externalOrderNumber,
+        ...(params.returnBasis
+          ? { returnBasisDetails: params.returnBasis }
+          : {}),
+      },
+    );
+    return parseTicket(data, params.externalCheckNumber);
+  }
+
+  /** The receipt we already sent, when the answer to it was lost. */
+  async ticketByExternalNumber(externalCheckNumber: string) {
+    const data = await this.call(
+      endpoint(this.cfg, PATHS.ticketByExternalNumber),
+      {
+        CashboxUniqueNumber: this.cfg.cashboxUniqueNumber,
+        ExternalCheckNumber: externalCheckNumber,
+      },
+    );
+    return parseTicket(data, externalCheckNumber);
+  }
+
+  /** The provider's own bilingual layout of a receipt, 80 mm paper. */
+  async printFormat(externalCheckNumber: string): Promise<PrintLine[]> {
+    const data = await this.call(endpoint(this.cfg, PATHS.printFormat), {
+      CashboxUniqueNumber: this.cfg.cashboxUniqueNumber,
+      ExternalCheckNumber: externalCheckNumber,
+      PaperKind: 0,
+    });
+    return parsePrintLines(data.Lines);
+  }
+
+  /** Close the fiscal shift on the register. This is what reaches the OFD. */
+  zReport(): Promise<WebkassaReport> {
+    return this.report(PATHS.zReport, this.cfg.zReportPath);
+  }
+
+  /** Interim totals; does not close the shift. */
+  xReport(): Promise<WebkassaReport> {
+    return this.report(PATHS.xReport, this.cfg.xReportPath);
+  }
+
+  private async report(
+    path: string,
+    override?: string,
+  ): Promise<WebkassaReport> {
+    const data = await this.call(endpoint(this.cfg, path, override), {
+      CashboxUniqueNumber: this.cfg.cashboxUniqueNumber,
+    });
     return {
-      ok: false,
-      error: errorText(data, res.status, 'MoneyOperation'),
-      raw: data,
+      reportNumber: str(data.ReportNumber),
+      shiftNumber: str(data.ShiftNumber),
     };
   }
-  const d = (data?.Data ?? {}) as Record<string, unknown>;
-  return { ok: true, reportNumber: str(d.CheckNumber), raw: data };
+
+  /** Mirror cash put into or taken out of the drawer. */
+  async moneyOperation(params: {
+    operationType: number;
+    /** Amount in tenge. */
+    sum: number;
+    externalCheckNumber: string;
+  }): Promise<void> {
+    await this.call(
+      endpoint(this.cfg, PATHS.moneyOperation, this.cfg.moneyOperationPath),
+      {
+        CashboxUniqueNumber: this.cfg.cashboxUniqueNumber,
+        OperationType: params.operationType,
+        Sum: params.sum,
+        ExternalCheckNumber: params.externalCheckNumber,
+      },
+    );
+  }
+}
+
+function parsePrintLines(raw: unknown): PrintLine[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((entry) => obj(entry))
+    .sort((a, b) => Number(a.Order ?? 0) - Number(b.Order ?? 0))
+    .map((line) => ({
+      kind: line.Type === 2 ? 'qr' : line.Type === 1 ? 'image' : 'text',
+      value: typeof line.Value === 'string' ? line.Value : '',
+      bold: line.Style === 1,
+    }));
+}
+
+function parseTicket(data: Json, externalCheckNumber: string): WebkassaTicket {
+  const cashbox = obj(data.Cashbox);
+  const ofd = obj(cashbox.Ofd);
+  const org = obj(data.Organization);
+  return {
+    checkNumber: str(data.CheckNumber) ?? externalCheckNumber,
+    checkOrderNumber: str(data.CheckOrderNumber),
+    shiftNumber: str(data.ShiftNumber),
+    dateTime: str(data.DateTime),
+    offline: data.OfflineMode === true,
+    total: typeof data.Total === 'number' ? data.Total : undefined,
+    registrationNumber: str(cashbox.RegistrationNumber),
+    uniqueNumber: str(cashbox.UniqueNumber),
+    identityNumber: str(cashbox.IdentityNumber),
+    address: str(cashbox.Address),
+    addressKz: str(cashbox.AddressKz),
+    ofdName: str(ofd.Name),
+    ofdNameKz: str(ofd.NameKz),
+    ofdHost: str(ofd.Host),
+    taxPayerName: str(org.TaxPayerName),
+    taxPayerBin: str(org.TaxPayerIN),
+    ticketUrl: str(data.TicketUrl),
+    ticketPrintUrl: str(data.TicketPrintUrl),
+    printLines: parsePrintLines(data.TicketPrintFormat),
+  };
 }

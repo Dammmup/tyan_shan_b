@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { DiscountType } from '../../common/enums';
 
 export type DiscountDocument = HydratedDocument<Discount>;
@@ -21,7 +21,7 @@ export class Discount {
   maxPercentAllowed!: number;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -29,7 +29,7 @@ export class Discount {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,

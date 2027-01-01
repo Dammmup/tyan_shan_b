@@ -1,19 +1,26 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
+  IsTimeZone,
   Max,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { BILL_EDIT_ROLES, PREPAYMENT_RECEIPT_MODES } from './restaurant.schema';
+import type { BillEditRole, PrepaymentReceiptMode } from './restaurant.schema';
+
+const FISCAL_MODES = ['off', 'mock', 'webkassa'];
 
 export class FiscalConfigDto {
-  @ApiPropertyOptional({ description: 'off | mock | webkassa' })
+  @ApiPropertyOptional({ enum: FISCAL_MODES })
   @IsOptional()
-  @IsString()
+  @IsIn(FISCAL_MODES)
   mode?: string;
 
   @ApiPropertyOptional()
@@ -58,11 +65,20 @@ export class FiscalConfigDto {
   taxPercent?: number;
 
   @ApiPropertyOptional({
-    description: 'Webkassa TaxType code (100 = without VAT)',
+    deprecated: true,
+    description: 'Ignored: the tax code follows from vatEnabled',
   })
   @IsOptional()
   @IsInt()
   taxType?: number;
+
+  @ApiPropertyOptional({
+    enum: PREPAYMENT_RECEIPT_MODES,
+    description: 'When the receipt for a deposit is issued',
+  })
+  @IsOptional()
+  @IsIn(PREPAYMENT_RECEIPT_MODES)
+  prepaymentReceipt?: PrepaymentReceiptMode;
 
   @ApiPropertyOptional({
     description: 'Override for the sale-receipt endpoint path',
@@ -93,9 +109,56 @@ export class FiscalConfigDto {
   moneyOperationPath?: string;
 }
 
+const PERCENT = { minimum: 0, maximum: 100 };
+
+export class DiscountLimitsDto {
+  @ApiPropertyOptional(PERCENT)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  SENIOR_WAITER?: number;
+
+  @ApiPropertyOptional(PERCENT)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  CASHIER?: number;
+
+  @ApiPropertyOptional(PERCENT)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  MANAGER?: number;
+}
+
+export class RestaurantPolicyDto {
+  @ApiPropertyOptional({
+    enum: BILL_EDIT_ROLES,
+    description: 'Lowest role that may shrink a bill after the pre-check',
+  })
+  @IsOptional()
+  @IsIn(BILL_EDIT_ROLES)
+  billEditMinRole?: BillEditRole;
+
+  @ApiPropertyOptional({ type: DiscountLimitsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DiscountLimitsDto)
+  discountLimits?: DiscountLimitsDto;
+
+  @ApiPropertyOptional({ description: 'Round bills to whole tenge' })
+  @IsOptional()
+  @IsBoolean()
+  roundToTenge?: boolean;
+}
+
 export class CreateRestaurantDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
   name!: string;
 
   @ApiPropertyOptional()
@@ -105,7 +168,7 @@ export class CreateRestaurantDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
+  @IsTimeZone({ message: 'Такого часового пояса нет, например Asia/Almaty' })
   timezone?: string;
 
   @ApiPropertyOptional({ description: 'Service charge percent 0-100' })
@@ -120,6 +183,7 @@ export class UpdateRestaurantDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   name?: string;
 
   @ApiPropertyOptional()
@@ -129,7 +193,7 @@ export class UpdateRestaurantDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
+  @IsTimeZone({ message: 'Такого часового пояса нет, например Asia/Almaty' })
   timezone?: string;
 
   @ApiPropertyOptional({ description: 'Service charge percent 0-100' })
@@ -144,4 +208,10 @@ export class UpdateRestaurantDto {
   @ValidateNested()
   @Type(() => FiscalConfigDto)
   fiscal?: FiscalConfigDto;
+
+  @ApiPropertyOptional({ type: RestaurantPolicyDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RestaurantPolicyDto)
+  policy?: RestaurantPolicyDto;
 }

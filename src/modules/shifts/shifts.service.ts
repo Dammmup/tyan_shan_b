@@ -1,19 +1,26 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { CashOpType, OrderStatus, ShiftStatus } from '../../common/enums';
+import {
+  CashOpType,
+  OPEN_ORDER_STATUSES,
+  ShiftStatus,
+} from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
-import { tenantFilter, toObjectId } from '../../common/utils/tenant';
-import { cashTotalTiyns } from '../../common/utils/payments';
+import { restaurantLock } from '../../common/utils/keyed-lock';
+import { docFilter, tenantFilter, toObjectId } from '../../common/utils/tenant';
 import { AuditService } from '../audit/audit.service';
+import { EventsGateway } from '../events/events.gateway';
 import { Table, TableDocument } from '../halls/hall-table.schema';
 import { Order, OrderDocument } from '../orders/order.schemas';
+import { DrawerService } from '../payments/drawer.service';
 import { FiscalService } from '../payments/fiscal.service';
-import { Payment, PaymentDocument } from '../payments/payment.schemas';
+import { FISCAL_STATUS } from '../payments/payment.schemas';
 import {
   CashOperation,
   CashOperationDocument,
@@ -22,97 +29,100 @@ import {
 } from './shift.schemas';
 import { CashOperationDto, CloseShiftDto, OpenShiftDto } from './shifts.dto';
 
+/** How long the person closing the shift waits for the Z-report. */
+const Z_REPORT_WAIT_MS = 20_000;
+
 @Injectable()
 export class ShiftsService {
   constructor(
     @InjectModel(Shift.name) private readonly shiftModel: Model<ShiftDocument>,
     @InjectModel(CashOperation.name)
     private readonly cashModel: Model<CashOperationDocument>,
-    @InjectModel(Payment.name)
-    private readonly paymentModel: Model<PaymentDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
     @InjectModel(Table.name) private readonly tableModel: Model<TableDocument>,
     private readonly audit: AuditService,
+    private readonly events: EventsGateway,
+    private readonly drawer: DrawerService,
     private readonly fiscal: FiscalService,
   ) {}
 
-  /** Statuses an order can sit in while the guest is still at the table. */
-  private static readonly OPEN_STATUSES = [
-    OrderStatus.OPEN,
-    OrderStatus.IN_PROGRESS,
-    OrderStatus.READY,
-    OrderStatus.SERVED,
-  ];
-
-  /**
-   * Tables the guest has already asked the bill for but nobody recorded how it
-   * was paid. Money is in flight, so the shift must not be closed over them.
-   * A table that is merely open (guests still eating) does not block a close.
-   */
-  private async pendingSettlementOrders(shift: ShiftDocument) {
+  /** Open bills, split by whether the guest was already given a pre-check. */
+  private async openBills(shift: ShiftDocument) {
     const orders = await this.orderModel
       .find({
         restaurantId: shift.restaurantId,
-        status: { $in: ShiftsService.OPEN_STATUSES },
-        precheckPrintedAt: { $ne: null },
+        status: { $in: OPEN_ORDER_STATUSES },
       })
-      .sort({ precheckPrintedAt: 1 })
+      .sort({ createdAt: 1 })
       .exec();
-    if (!orders.length) return [];
-
     const tables = await this.tableModel
       .find({ _id: { $in: orders.map((o) => o.tableId) } })
       .select('name')
       .exec();
     const nameById = new Map(tables.map((t) => [String(t._id), t.name]));
-    return orders.map((o) => ({
+    const rows = orders.map((o) => ({
       orderId: String(o._id),
       tableId: String(o.tableId),
-      tableName: nameById.get(String(o.tableId)) || String(o.tableId).slice(-4),
+      tableName: nameById.get(String(o.tableId)) || '—',
       totalTiyns: o.totalTiyns,
+      prepaidTiyns: o.prepaidTiyns || 0,
       precheckPrintedAt: o.precheckPrintedAt,
     }));
+    return {
+      // The guest has the bill, so money is on its way: these block a close.
+      pending: rows.filter((r) => r.precheckPrintedAt),
+      // Guests are still eating: closing over them needs a confirmation.
+      seated: rows.filter((r) => !r.precheckPrintedAt),
+    };
   }
 
-  /** What blocks closing the current shift right now (empty = ready to close). */
+  /** What stands between the current shift and its close. */
   async closeBlockers(user: JwtPayload, restaurantId?: string) {
     const tenant = tenantFilter(user, restaurantId);
-    const shift = await this.shiftModel
-      .findOne({ ...tenant, status: ShiftStatus.OPEN })
-      .exec();
-    if (!shift) return { shiftId: null, canClose: false, pendingOrders: [] };
-    const [pendingOrders, unsent] = await Promise.all([
-      this.pendingSettlementOrders(shift),
-      this.fiscal.unsentReceipts(shift.restaurantId, shift._id),
+    const shift = await this.drawer.openShift(tenant.restaurantId);
+    if (!shift) {
+      return {
+        shiftId: null,
+        canClose: false,
+        pendingOrders: [],
+        openOrders: [],
+        unsentReceipts: [],
+      };
+    }
+    const [bills, unsent, drawer] = await Promise.all([
+      this.openBills(shift),
+      this.fiscal.unsent(shift.restaurantId),
+      this.drawer.state(shift),
     ]);
     return {
       shiftId: String(shift._id),
-      canClose: pendingOrders.length === 0 && unsent.length === 0,
-      pendingOrders,
-      unsentReceipts: unsent.map((p) => ({
-        paymentId: String(p._id),
-        orderId: String(p.orderId),
-        amountTiyns: p.amountTiyns,
-        error: p.fiscalError,
-        attempts: p.fiscalAttempts,
-      })),
+      canClose: bills.pending.length === 0,
+      pendingOrders: bills.pending,
+      openOrders: bills.seated,
+      unsentReceipts: unsent,
+      drawer,
     };
   }
 
   async open(user: JwtPayload, dto: OpenShiftDto) {
     const tenant = tenantFilter(user, dto.restaurantId);
-    const existing = await this.shiftModel
-      .findOne({ ...tenant, status: ShiftStatus.OPEN })
-      .exec();
-    if (existing) {
-      throw new BadRequestException('Shift already open');
-    }
-    const shift = await this.shiftModel.create({
-      ...tenant,
-      openedBy: toObjectId(user.userId),
-      status: ShiftStatus.OPEN,
-      openingCashTiyns: Math.trunc(dto.openingCashTiyns),
-      openedAt: new Date(),
+    const shift = await restaurantLock.run(
+      String(tenant.restaurantId),
+      async () => {
+        if (await this.drawer.openShift(tenant.restaurantId)) {
+          throw new BadRequestException('Смена уже открыта');
+        }
+        return this.shiftModel.create({
+          ...tenant,
+          openedBy: toObjectId(user.userId),
+          status: ShiftStatus.OPEN,
+          openingCashTiyns: Math.trunc(dto.openingCashTiyns),
+          openedAt: new Date(),
+        });
+      },
+    );
+    this.events.emitToRestaurant(String(tenant.restaurantId), 'SHIFT_OPENED', {
+      shiftId: String(shift._id),
     });
     await this.audit.log({
       organizationId: user.organizationId,
@@ -121,6 +131,7 @@ export class ShiftsService {
       action: 'SHIFT_OPEN',
       entityType: 'Shift',
       entityId: String(shift._id),
+      meta: { openingCashTiyns: shift.openingCashTiyns },
     });
     return shift;
   }
@@ -134,7 +145,7 @@ export class ShiftsService {
 
   list(user: JwtPayload, restaurantId?: string, limit = 20) {
     const tenant = tenantFilter(user, restaurantId);
-    const take = Math.min(Math.max(1, Math.trunc(limit) || 20), 50);
+    const take = Math.min(Math.max(1, Math.trunc(limit) || 20), 100);
     return this.shiftModel
       .find(tenant)
       .sort({ openedAt: -1 })
@@ -142,140 +153,156 @@ export class ShiftsService {
       .exec();
   }
 
+  /**
+   * Count the drawer and close. The shift closes in our books first and the
+   * Z-report follows through the same queue as receipts: with no internet it
+   * waits there, and goes out in the right order once the connection is back.
+   */
   async close(user: JwtPayload, id: string, dto: CloseShiftDto) {
-    const shift = await this.shiftModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-        status: ShiftStatus.OPEN,
-      })
-      .exec();
-    if (!shift) throw new NotFoundException('Open shift not found');
+    const found = await this.shiftModel.findOne(docFilter(user, id)).exec();
+    if (!found) throw new NotFoundException('Смена не найдена');
+    const rid = found.restaurantId;
 
-    const pending = await this.pendingSettlementOrders(shift);
-    if (pending.length) {
-      const list = pending.map((p) => p.tableName).join(', ');
-      throw new BadRequestException(
-        `Смену нельзя закрыть: по столам ${list} напечатан предчек, но оплата не проведена. Закройте их или отмените заказ.`,
-      );
-    }
-
-    // Money taken but never accepted by the OFD is money the state has not been
-    // told about. Closing over it would bake the gap into the Z-report.
-    const unsent = await this.fiscal.unsentReceipts(
-      shift.restaurantId,
-      shift._id,
+    // Give receipts that are still on their way a chance to arrive.
+    await this.fiscal.settle(rid, 5000);
+    const shift = await restaurantLock.run(String(rid), () =>
+      this.closeLocked(user, found, dto),
     );
-    if (unsent.length) {
-      throw new BadRequestException(
-        `Смену нельзя закрыть: ${unsent.length} чек(ов) не ушли в ОФД. Повторите отправку на экране кассы.`,
-      );
+    if (shift.fiscalStatus === FISCAL_STATUS.PENDING) {
+      await this.fiscal.settle(rid, Z_REPORT_WAIT_MS);
     }
+    const closed = (await this.shiftModel.findById(shift._id).exec()) ?? shift;
 
-    // Prepayments are Payment rows too, so this already covers deposits taken
-    // in cash; SPLIT rows are expanded into their real tender parts.
-    const payments = await this.paymentModel
-      .find({ shiftId: shift._id })
-      .exec();
-    const cashSales = cashTotalTiyns(payments);
-
-    const ops = await this.cashModel.find({ shiftId: shift._id }).exec();
-    const cashIn = ops
-      .filter((o) => o.type === CashOpType.CASH_IN)
-      .reduce((s, o) => s + o.amountTiyns, 0);
-    const cashOut = ops
-      .filter((o) => o.type === CashOpType.CASH_OUT)
-      .reduce((s, o) => s + o.amountTiyns, 0);
-
-    const expected =
-      Math.trunc(shift.openingCashTiyns) + cashSales + cashIn - cashOut;
-    const actual = Math.trunc(dto.actualCashTiyns);
-
-    // Closing the POS shift and closing the fiscal shift are one action: the
-    // Z-report is what actually hands the shift totals to the OFD, and through
-    // it to the tax authority. If it fails the shift stays open, unless the
-    // manager explicitly forces it — which is recorded on the shift.
-    const z = await this.fiscal.closeFiscalShift(shift.restaurantId);
-    if (!z.ok && !dto.forceWithoutZReport) {
-      throw new BadRequestException(
-        `Z-отчёт не прошёл: ${z.error}. Смена не закрыта. Повторите позже или закройте принудительно и закройте смену в кабинете ОФД.`,
-      );
-    }
-
-    shift.status = ShiftStatus.CLOSED;
-    shift.closedBy = toObjectId(user.userId);
-    shift.closedAt = new Date();
-    shift.expectedCashTiyns = expected;
-    shift.actualCashTiyns = actual;
-    shift.discrepancyTiyns = expected - actual;
-    shift.closeNote = dto.closeNote;
-    shift.fiscalZReportNumber = z.ok ? (z.reportNumber ?? null) : null;
-    shift.fiscalShiftNumber = z.ok ? (z.shiftNumber ?? null) : null;
-    shift.fiscalClosedAt = z.ok && !z.skipped ? new Date() : null;
-    shift.fiscalError = z.ok ? null : (z.error ?? 'Z-отчёт не выполнен');
-    await shift.save();
-
+    this.events.emitToRestaurant(String(rid), 'SHIFT_CLOSED', {
+      shiftId: id,
+    });
     await this.audit.log({
       organizationId: user.organizationId,
-      restaurantId: shift.restaurantId,
+      restaurantId: rid,
       userId: user.userId,
       action: 'SHIFT_CLOSE',
       entityType: 'Shift',
       entityId: id,
       meta: {
-        expectedCashTiyns: expected,
-        actualCashTiyns: actual,
-        discrepancyTiyns: shift.discrepancyTiyns,
-        zReportNumber: shift.fiscalZReportNumber,
-        zReportSkipped: z.skipped,
-        zReportError: shift.fiscalError,
-        forced: Boolean(dto.forceWithoutZReport && !z.ok),
+        expectedCashTiyns: closed.expectedCashTiyns,
+        actualCashTiyns: closed.actualCashTiyns,
+        discrepancyTiyns: closed.discrepancyTiyns,
+        openOrdersAtClose: closed.openOrdersAtClose,
+        fiscalStatus: closed.fiscalStatus,
+        zReportNumber: closed.fiscalZReportNumber,
+        zReportError: closed.fiscalError,
+        forced: Boolean(dto.forceWithoutZReport),
       },
     });
+    return closed;
+  }
+
+  private async closeLocked(
+    user: JwtPayload,
+    found: ShiftDocument,
+    dto: CloseShiftDto,
+  ): Promise<ShiftDocument> {
+    const shift = await this.shiftModel.findById(found._id).exec();
+    if (!shift || shift.status !== ShiftStatus.OPEN) {
+      throw new BadRequestException('Смена уже закрыта');
+    }
+
+    const bills = await this.openBills(shift);
+    if (bills.pending.length) {
+      throw new BadRequestException(
+        `Смену нельзя закрыть: по столам ${names(bills.pending)} напечатан предчек, но оплата не проведена. Закройте их или отмените заказ.`,
+      );
+    }
+    if (bills.seated.length && !dto.confirmOpenOrders) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'OPEN_ORDERS',
+        message: `За столами ${names(bills.seated)} ещё сидят гости. Закрыть смену всё равно? Их оплата попадёт в следующую смену.`,
+      });
+    }
+    const unsent = await this.fiscal.unsent(shift.restaurantId, shift._id);
+    if (unsent.length && !dto.forceWithoutZReport) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'UNSENT_RECEIPTS',
+        message: `В ОФД не ушло документов: ${unsent.length}. Можно закрыть смену сейчас: чеки и Z-отчёт уйдут сами, когда появится связь.`,
+      });
+    }
+
+    const { expectedTiyns } = await this.drawer.state(shift);
+    const actual = Math.trunc(dto.actualCashTiyns);
+    shift.status = ShiftStatus.CLOSED;
+    shift.closedBy = toObjectId(user.userId);
+    shift.closedAt = new Date();
+    shift.expectedCashTiyns = expectedTiyns;
+    shift.actualCashTiyns = actual;
+    shift.discrepancyTiyns = expectedTiyns - actual;
+    shift.closeNote = dto.closeNote;
+    shift.openOrdersAtClose = bills.seated.length;
+    shift.fiscalStatus = await this.fiscal.cashOperationStatus(
+      shift.restaurantId,
+    );
+    await shift.save();
     return shift;
   }
 
   async cashOp(user: JwtPayload, shiftId: string, dto: CashOperationDto) {
-    const shift = await this.shiftModel
-      .findOne({
-        _id: toObjectId(shiftId),
-        organizationId: toObjectId(user.organizationId),
-        status: ShiftStatus.OPEN,
-      })
+    const found = await this.shiftModel
+      .findOne(docFilter(user, shiftId))
       .exec();
-    if (!shift) throw new NotFoundException('Open shift not found');
+    if (!found) throw new NotFoundException('Смена не найдена');
 
-    const op = await this.cashModel.create({
-      shiftId: shift._id,
-      organizationId: shift.organizationId,
-      restaurantId: shift.restaurantId,
-      type: dto.type,
-      amountTiyns: Math.trunc(dto.amountTiyns),
-      reason: dto.reason,
-      createdBy: toObjectId(user.userId),
-    });
-
-    // Mirror it to the register so the cash line of the Z-report matches ours.
-    const mirrored = await this.fiscal.registerCashOperation(
-      shift.restaurantId,
-      dto.type === CashOpType.CASH_IN ? 'IN' : 'OUT',
-      op.amountTiyns,
-    );
-
-    await this.audit.log({
-      organizationId: user.organizationId,
-      restaurantId: shift.restaurantId,
-      userId: user.userId,
-      action: 'SHIFT_CASH_OP',
-      entityType: 'CashOperation',
-      entityId: String(op._id),
-      meta: {
-        type: dto.type,
-        amountTiyns: op.amountTiyns,
-        mirroredToRegister: mirrored.ok,
-        registerError: mirrored.ok ? undefined : mirrored.error,
+    const op = await restaurantLock.run(
+      String(found.restaurantId),
+      async () => {
+        const shift = await this.shiftModel.findById(found._id).exec();
+        if (shift?.status !== ShiftStatus.OPEN) {
+          throw new BadRequestException('Смена уже закрыта');
+        }
+        if (dto.clientRequestId) {
+          const same = await this.cashModel
+            .findOne({
+              shiftId: shift._id,
+              clientRequestId: dto.clientRequestId,
+            })
+            .exec();
+          if (same) return same;
+        }
+        const amountTiyns = Math.trunc(dto.amountTiyns);
+        if (dto.type === CashOpType.CASH_OUT) {
+          await this.drawer.assertEnoughCash(shift, amountTiyns);
+        }
+        const created = await this.cashModel.create({
+          shiftId: shift._id,
+          organizationId: shift.organizationId,
+          restaurantId: shift.restaurantId,
+          type: dto.type,
+          amountTiyns,
+          reason: dto.reason?.trim(),
+          clientRequestId: dto.clientRequestId ?? null,
+          createdBy: toObjectId(user.userId),
+          // Mirrored to the register, so the cash line of the Z-report matches.
+          fiscalStatus: await this.fiscal.cashOperationStatus(
+            shift.restaurantId,
+          ),
+        });
+        await this.audit.log({
+          organizationId: user.organizationId,
+          restaurantId: shift.restaurantId,
+          userId: user.userId,
+          action: 'SHIFT_CASH_OP',
+          entityType: 'CashOperation',
+          entityId: String(created._id),
+          meta: { type: dto.type, amountTiyns, reason: created.reason },
+        });
+        return created;
       },
-    });
-    return { ...op.toObject(), mirroredToRegister: mirrored.ok };
+    );
+    this.fiscal.kick(found.restaurantId);
+    return op;
   }
+}
+
+function names(rows: Array<{ tableName: string }>): string {
+  return rows.map((r) => r.tableName).join(', ');
 }

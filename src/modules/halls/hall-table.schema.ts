@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { TableStatus } from '../../common/enums';
 
 export type HallDocument = HydratedDocument<Hall>;
@@ -11,7 +11,7 @@ export class Hall {
   name!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -19,7 +19,7 @@ export class Hall {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,
@@ -40,11 +40,16 @@ export class Table {
   @Prop({ required: true, trim: true })
   name!: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Hall', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Hall',
+    required: true,
+    index: true,
+  })
   hallId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -52,7 +57,7 @@ export class Table {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,
@@ -74,7 +79,7 @@ export class Table {
   @Prop({ type: String, enum: TableStatus, default: TableStatus.FREE })
   status!: TableStatus;
 
-  @Prop({ type: Types.ObjectId, ref: 'Order', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Order', default: null })
   currentOrderId!: Types.ObjectId | null;
 
   @Prop({ default: 4 })

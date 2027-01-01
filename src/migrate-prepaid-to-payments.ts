@@ -74,7 +74,7 @@ async function migrate() {
       continue;
     }
 
-    const amountTiyns = Math.trunc(order.get('prepaidTiyns') as number);
+    const amountTiyns = Math.trunc(order.get('prepaidTiyns'));
     const method =
       (order.get('prepaidMethod') as PaymentMethod | null) ??
       PaymentMethod.CASH;

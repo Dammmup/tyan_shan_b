@@ -1,7 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type RestaurantDocument = HydratedDocument<Restaurant>;
+
+/** НДС в Казахстане с 1 января 2026 года (Налоговый кодекс, K2500000214). */
+export const DEFAULT_VAT_PERCENT = 16;
+
+export const PREPAYMENT_RECEIPT_MODES = ['SEPARATE', 'WITH_FINAL'] as const;
+export type PrepaymentReceiptMode = (typeof PREPAYMENT_RECEIPT_MODES)[number];
 
 @Schema({ _id: false })
 export class FiscalConfig {
@@ -30,13 +36,20 @@ export class FiscalConfig {
   @Prop({ default: false })
   vatEnabled!: boolean;
 
-  /** VAT rate in percent, used only when vatEnabled. */
-  @Prop({ default: 12 })
+  /** VAT rate in percent, used only when vatEnabled. 16% since 1 Jan 2026. */
+  @Prop({ default: DEFAULT_VAT_PERCENT })
   taxPercent!: number;
 
-  /** Webkassa TaxType code (100 = без НДС for a non-payer). */
-  @Prop({ default: 100 })
-  taxType!: number;
+  /**
+   * SEPARATE   — a deposit gets its own receipt the moment it is taken
+   * WITH_FINAL — the deposit appears only on the final receipt
+   */
+  @Prop({
+    type: String,
+    enum: PREPAYMENT_RECEIPT_MODES,
+    default: 'SEPARATE',
+  })
+  prepaymentReceipt!: PrepaymentReceiptMode;
 
   /**
    * Endpoint paths, overridable because Webkassa cabinets are issued against
@@ -70,13 +83,53 @@ export class FiscalConfig {
 
 export const FiscalConfigSchema = SchemaFactory.createForClass(FiscalConfig);
 
+export const BILL_EDIT_ROLES = ['SENIOR_WAITER', 'MANAGER', 'OWNER'] as const;
+export type BillEditRole = (typeof BILL_EDIT_ROLES)[number];
+
+/** Largest discount each role may give, percent of the bill. */
+@Schema({ _id: false })
+export class DiscountLimits {
+  @Prop({ default: 10, min: 0, max: 100 })
+  SENIOR_WAITER!: number;
+
+  @Prop({ default: 10, min: 0, max: 100 })
+  CASHIER!: number;
+
+  @Prop({ default: 30, min: 0, max: 100 })
+  MANAGER!: number;
+}
+
+export const DiscountLimitsSchema =
+  SchemaFactory.createForClass(DiscountLimits);
+
+/** House rules the owner decides; the defaults are the cautious ones. */
+@Schema({ _id: false })
+export class RestaurantPolicy {
+  /**
+   * Lowest role that may still remove dishes, cancel the order or change the
+   * discount once the guest has been shown the pre-check.
+   */
+  @Prop({ type: String, enum: BILL_EDIT_ROLES, default: 'MANAGER' })
+  billEditMinRole!: BillEditRole;
+
+  @Prop({ type: DiscountLimitsSchema, default: () => ({}) })
+  discountLimits!: DiscountLimits;
+
+  /** Round the bill to whole tenge; there is no smaller coin. */
+  @Prop({ default: true })
+  roundToTenge!: boolean;
+}
+
+export const RestaurantPolicySchema =
+  SchemaFactory.createForClass(RestaurantPolicy);
+
 @Schema({ timestamps: true, collection: 'restaurants' })
 export class Restaurant {
   @Prop({ required: true, trim: true })
   name!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -95,6 +148,9 @@ export class Restaurant {
   /** Service charge percent applied after discount (cafe policy). */
   @Prop({ default: 10 })
   serviceChargePercent!: number;
+
+  @Prop({ type: RestaurantPolicySchema, default: () => ({}) })
+  policy!: RestaurantPolicy;
 
   @Prop({ type: FiscalConfigSchema, default: () => ({ mode: 'mock' }) })
   fiscal!: FiscalConfig;

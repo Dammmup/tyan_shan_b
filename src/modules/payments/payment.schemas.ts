@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import {
   PaymentKind,
   PAYMENT_KIND_VALUES,
@@ -22,13 +22,66 @@ export class PaymentSplitPart {
 export const PaymentSplitPartSchema =
   SchemaFactory.createForClass(PaymentSplitPart);
 
+/**
+ * What every document owed to the tax register carries.
+ *
+ * NONE    — nothing to send (fiscalisation off, or a zero amount)
+ * MOCK    — non-fiscal slip printed, nothing sent to the OFD
+ * PENDING — waiting to be sent; the queue retries until the OFD answers
+ * SENT    — accepted by the OFD
+ * ERROR   — rejected by the OFD; needs a person to look at it
+ */
+export const FISCAL_STATUS = {
+  NONE: 'NONE',
+  MOCK: 'MOCK',
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  ERROR: 'ERROR',
+} as const;
+export type FiscalStatus = (typeof FISCAL_STATUS)[keyof typeof FISCAL_STATUS];
+
+@Schema({ _id: false })
+export class FiscalFields {
+  @Prop({ type: String, default: FISCAL_STATUS.NONE, index: true })
+  fiscalStatus!: FiscalStatus;
+
+  // `type` is required on a nullable field: TypeScript emits `Object` for a
+  // union, and Mongoose refuses to guess — without it the app fails at boot.
+  @Prop({ type: String, trim: true, default: null })
+  fiscalReceiptNo!: string | null;
+
+  @Prop({ type: Date, default: null })
+  fiscalAt!: Date | null;
+
+  @Prop({ type: String, default: null })
+  fiscalError!: string | null;
+
+  @Prop({ type: Number, default: 0 })
+  fiscalAttempts!: number;
+
+  /** Requisites returned by the OFD, printed on the receipt. */
+  @Prop({ type: Object, default: null })
+  fiscalData!: Record<string, unknown> | null;
+}
+
+export interface ReceiptBasis {
+  cashTiyns: number;
+  cardTiyns: number;
+  advanceTiyns: number;
+}
+
 @Schema({ timestamps: true, collection: 'payments' })
-export class Payment {
-  @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
+export class Payment extends FiscalFields {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Order',
+    required: true,
+    index: true,
+  })
   orderId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -36,14 +89,14 @@ export class Payment {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,
   })
   restaurantId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Shift', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Shift', default: null })
   shiftId!: Types.ObjectId | null;
 
   @Prop({ type: String, enum: PaymentMethod, required: true })
@@ -73,59 +126,70 @@ export class Payment {
   @Prop({ type: [PaymentSplitPartSchema], default: [] })
   splits!: PaymentSplitPart[];
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   createdBy!: Types.ObjectId;
 
   @Prop({ default: false })
   isRefunded!: boolean;
 
   /**
-   * NONE   — fiscalisation switched off for this restaurant
-   * MOCK   — non-fiscal slip printed, nothing sent to the OFD
-   * SENT   — accepted by the OFD
-   * ERROR  — rejected or unreachable; still owed to the OFD, blocks shift close
+   * SALE only: what this payment's receipt has to cover, fixed when the bill was
+   * settled. Deposits that had their own receipt are listed as an advance.
    */
-  @Prop({ type: String, default: 'NONE', index: true })
-  fiscalStatus!: string;
-
-  // `type` is required on a nullable field: TypeScript emits `Object` for a
-  // union, and Mongoose refuses to guess — without it the app fails at boot.
-  @Prop({ type: String, trim: true, default: null })
-  fiscalReceiptNo!: string | null;
-
-  @Prop({ type: Date, default: null })
-  fiscalAt!: Date | null;
-
-  @Prop({ type: String, default: null })
-  fiscalError!: string | null;
-
-  @Prop({ type: Number, default: 0 })
-  fiscalAttempts!: number;
-
-  /** Requisites returned by the OFD, printed on the receipt. */
   @Prop({ type: Object, default: null })
-  fiscalData!: Record<string, unknown> | null;
+  receiptBasis!: ReceiptBasis | null;
+
+  /** Part of this payment already given back, in tiyns. */
+  @Prop({ default: 0, min: 0 })
+  refundedTiyns!: number;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
-// One PREPAY row per order at most; reports and cash-drawer maths rely on it.
-PaymentSchema.index(
-  { orderId: 1, kind: 1 },
-  { unique: true, partialFilterExpression: { kind: PaymentKind.PREPAY } },
-);
+// Several PREPAY rows are normal: each top-up of a deposit is its own row, so a
+// closed shift is never rewritten.
+PaymentSchema.index({ orderId: 1, kind: 1, createdAt: 1 });
 PaymentSchema.index({ restaurantId: 1, createdAt: -1 });
 PaymentSchema.index({ shiftId: 1 });
 
+@Schema({ _id: false })
+export class RefundedItem {
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'OrderItem', required: true })
+  itemId!: Types.ObjectId;
+
+  @Prop({ required: true })
+  nameSnapshot!: string;
+
+  @Prop({ required: true, min: 1 })
+  quantity!: number;
+
+  /** Net amount returned for these portions, in tiyns. */
+  @Prop({ required: true, min: 0 })
+  amountTiyns!: number;
+}
+
+export const RefundedItemSchema = SchemaFactory.createForClass(RefundedItem);
+
+/** Money handed back to a guest. One row per payment it came from. */
 @Schema({ timestamps: true, collection: 'refunds' })
-export class Refund {
-  @Prop({ type: Types.ObjectId, ref: 'Payment', required: true, index: true })
+export class Refund extends FiscalFields {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Payment',
+    required: true,
+    index: true,
+  })
   paymentId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Order',
+    required: true,
+    index: true,
+  })
   orderId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Organization',
     required: true,
     index: true,
@@ -133,22 +197,54 @@ export class Refund {
   organizationId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: SchemaTypes.ObjectId,
     ref: 'Restaurant',
     required: true,
     index: true,
   })
   restaurantId!: Types.ObjectId;
 
+  /**
+   * The payment whose receipt is being reversed. Differs from `paymentId` when a
+   * deposit had no receipt of its own and went out on the final one.
+   */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Payment', default: null })
+  receiptPaymentId!: Types.ObjectId | null;
+
+  /** The shift whose drawer the money left. */
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Shift',
+    default: null,
+    index: true,
+  })
+  shiftId!: Types.ObjectId | null;
+
+  /** What is being returned: a deposit before payment, or a settled sale. */
+  @Prop({ type: String, enum: PAYMENT_KIND_VALUES, default: PaymentKind.SALE })
+  kind!: PaymentKind;
+
+  /** How the money went back; SPLIT is broken down in `splits`. */
+  @Prop({ type: String, enum: PaymentMethod, default: PaymentMethod.CASH })
+  method!: PaymentMethod;
+
+  @Prop({ type: [PaymentSplitPartSchema], default: [] })
+  splits!: PaymentSplitPart[];
+
   /** Refund amount in tiyns. */
   @Prop({ required: true, min: 0 })
   amountTiyns!: number;
 
+  /** Which dishes; empty when the whole bill was returned. */
+  @Prop({ type: [RefundedItemSchema], default: [] })
+  items!: RefundedItem[];
+
   @Prop()
   reason?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   createdBy!: Types.ObjectId;
 }
 
 export const RefundSchema = SchemaFactory.createForClass(Refund);
+RefundSchema.index({ restaurantId: 1, createdAt: -1 });

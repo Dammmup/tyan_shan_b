@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsIn,
   IsInt,
   IsMongoId,
   IsOptional,
@@ -63,7 +64,15 @@ export class CreateOrderDto {
   restaurantId?: string;
 }
 
-export class AddOrderItemDto extends OrderItemInputDto {}
+export class AddOrderItemDto extends OrderItemInputDto {
+  @ApiPropertyOptional({
+    description: 'Client-generated id; repeating it does not repeat the dish',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  clientRequestId?: string;
+}
 
 export class CreateSubOrderDto {
   @ApiPropertyOptional({
@@ -98,11 +107,20 @@ export class SetPrepaidDto {
 
   @ApiPropertyOptional({ enum: ['CASH', 'CARD'] })
   @IsOptional()
-  @IsString()
+  @IsIn(['CASH', 'CARD'])
   method?: 'CASH' | 'CARD';
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   note?: string;
+}
+
+export class MarkServedDto {
+  @ApiPropertyOptional({ description: 'Ready item ids; default all ready' })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  itemIds?: string[];
 }

@@ -83,3 +83,29 @@ export function allocateProportionally(
   }
   return shares;
 }
+
+/**
+ * Same split, but in whole tenge whenever the amount is whole tenge, so that a
+ * share of it can be handed back in cash.
+ */
+export function allocateWholeTenge(
+  amountTiyns: number,
+  weights: number[],
+): number[] {
+  const total = Math.trunc(amountTiyns) || 0;
+  if (total % 100 !== 0) return allocateProportionally(total, weights);
+  return allocateProportionally(total / 100, weights).map((v) => v * 100);
+}
+
+/** CASH/CARD parts of a document, without empty ones. */
+export function tenderParts(
+  docs: PaymentLike[],
+): Array<{ method: PaymentMethod; amountTiyns: number }> {
+  const totals = totalsByMethod(docs);
+  return [PaymentMethod.CASH, PaymentMethod.CARD]
+    .map((method) => ({
+      method,
+      amountTiyns: totals[method]?.amountTiyns ?? 0,
+    }))
+    .filter((p) => p.amountTiyns > 0);
+}

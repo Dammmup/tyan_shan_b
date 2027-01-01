@@ -92,7 +92,7 @@ async function main() {
   let createdProducts = 0;
 
   for (let i = 0; i < payload.categories.length; i++) {
-    const block = payload.categories[i]!;
+    const block = payload.categories[i];
     const cat = await Category.create({
       name: block.category,
       organizationId: org._id,

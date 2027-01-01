@@ -264,9 +264,7 @@ export class ReportsService {
   async dashboardToday(user: JwtPayload, q: ReportScopeQuery = {}) {
     const scope = await this.resolveScope(user, q);
     const orders = await this.paidOrders(scope);
-    const payments = await this.paymentsForOrders(
-      orders.map((o) => o._id as Types.ObjectId),
-    );
+    const payments = await this.paymentsForOrders(orders.map((o) => o._id));
     const summary = this.summarise(orders, payments);
 
     const openOrders = await this.orderModel
@@ -421,7 +419,7 @@ export class ReportsService {
 
     const items = await this.itemModel
       .find({
-        orderId: { $in: orders.map((o) => o._id as Types.ObjectId) },
+        orderId: { $in: orders.map((o) => o._id) },
         status: { $ne: OrderItemStatus.CANCELLED },
       })
       .exec();
@@ -495,9 +493,7 @@ export class ReportsService {
   async byPaymentMethods(user: JwtPayload, q: ReportScopeQuery = {}) {
     const scope = await this.resolveScope(user, q);
     const orders = await this.paidOrders(scope);
-    const payments = await this.paymentsForOrders(
-      orders.map((o) => o._id as Types.ObjectId),
-    );
+    const payments = await this.paymentsForOrders(orders.map((o) => o._id));
 
     const all = totalsByMethod(payments);
     const deposits = totalsByMethod(

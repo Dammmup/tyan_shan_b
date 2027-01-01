@@ -119,8 +119,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         (client.handshake.headers['x-agent-token'] as string | undefined);
       const token =
         (!isAgentType ? (auth.token as string | undefined) : undefined) ||
-        (client.handshake.headers.authorization?.replace('Bearer ', '') as
-          string | undefined);
+        client.handshake.headers.authorization?.replace('Bearer ', '');
 
       if (agentToken) {
         await this.authenticateAgent(client, agentToken);

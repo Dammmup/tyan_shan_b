@@ -20,6 +20,14 @@ export enum OrderStatus {
   CANCELLED = 'CANCELLED',
 }
 
+/** The guest is still at the table. */
+export const OPEN_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.OPEN,
+  OrderStatus.IN_PROGRESS,
+  OrderStatus.READY,
+  OrderStatus.SERVED,
+];
+
 export enum OrderItemStatus {
   NEW = 'NEW',
   SENT = 'SENT',
@@ -37,6 +45,14 @@ export enum KitchenStatus {
   SERVED = 'SERVED',
   CANCELLED = 'CANCELLED',
 }
+
+/** Tickets the kitchen still has to do something about. */
+export const ACTIVE_KITCHEN_STATUSES: KitchenStatus[] = [
+  KitchenStatus.NEW,
+  KitchenStatus.ACCEPTED,
+  KitchenStatus.COOKING,
+  KitchenStatus.READY,
+];
 
 export enum ProductionCenter {
   COLD = 'COLD',

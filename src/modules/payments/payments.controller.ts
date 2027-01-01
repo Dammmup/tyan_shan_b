@@ -3,10 +3,11 @@ import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Permissions } from '../../common/decorators';
 import { Permission } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
-import { tenantFilter } from '../../common/utils/tenant';
+import { docFilter, tenantFilter } from '../../common/utils/tenant';
 import { FiscalService } from './fiscal.service';
 import { PaymentsService } from './payments.service';
-import { CreatePaymentDto } from './payments.dto';
+import { CreatePaymentDto, RefundOrderDto } from './payments.dto';
+import { RefundsService } from './refunds.service';
 
 @ApiTags('payments')
 @ApiBearerAuth()
@@ -14,6 +15,7 @@ import { CreatePaymentDto } from './payments.dto';
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
+    private readonly refunds: RefundsService,
     private readonly fiscal: FiscalService,
   ) {}
 
@@ -23,31 +25,69 @@ export class PaymentsController {
     return this.paymentsService.create(user, dto);
   }
 
-  /** Checks the OFD has not accepted yet — these block the shift close. */
+  /** What is left to return on a paid bill, by dish and by way of payment. */
+  @Get('orders/:orderId/refundable')
+  @Permissions(Permission.PAYMENT_REFUND)
+  refundable(
+    @CurrentUser() user: JwtPayload,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.refunds.refundable(user, orderId);
+  }
+
+  @Post('orders/:orderId/refund')
+  @Permissions(Permission.PAYMENT_REFUND)
+  refund(
+    @CurrentUser() user: JwtPayload,
+    @Param('orderId') orderId: string,
+    @Body() dto: RefundOrderDto,
+  ) {
+    return this.refunds.refundOrder(user, orderId, dto);
+  }
+
+  /** Documents the OFD has not accepted yet. */
   @Get('fiscal/unsent')
   @ApiQuery({ name: 'restaurantId', required: false })
   @Permissions(Permission.PAYMENT_CREATE)
-  async unsent(
+  unsent(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.fiscal.unsent(tenantFilter(user, restaurantId).restaurantId);
+  }
+
+  /** Send everything the OFD rejected once more. */
+  @Post('fiscal/retry')
+  @ApiQuery({ name: 'restaurantId', required: false })
+  @Permissions(Permission.PAYMENT_CREATE)
+  retryAll(
     @CurrentUser() user: JwtPayload,
     @Query('restaurantId') restaurantId?: string,
   ) {
     const tenant = tenantFilter(user, restaurantId);
-    const rows = await this.fiscal.unsentReceipts(tenant.restaurantId);
-    return rows.map((p) => ({
-      paymentId: String(p._id),
-      orderId: String(p.orderId),
-      amountTiyns: p.amountTiyns,
-      method: p.method,
-      attempts: p.fiscalAttempts,
-      error: p.fiscalError,
-      createdAt: (p as unknown as { createdAt?: Date }).createdAt,
-    }));
+    return this.fiscal.retry(tenant, tenant.restaurantId);
   }
 
   @Post('fiscal/:id/retry')
+  @ApiQuery({ name: 'restaurantId', required: false })
   @Permissions(Permission.PAYMENT_CREATE)
-  retry(@Param('id') id: string) {
-    return this.fiscal.retryReceipt(id);
+  retry(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    const tenant = tenantFilter(user, restaurantId);
+    return this.fiscal.retry(
+      { ...docFilter(user, id), ...tenant },
+      tenant.restaurantId,
+    );
+  }
+
+  /** Print a receipt again. */
+  @Post('fiscal/:id/print')
+  @Permissions(Permission.PAYMENT_CREATE)
+  print(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.fiscal.reprint(docFilter(user, id));
   }
 
   /** Interim register totals. Does not close the shift. */
@@ -58,7 +98,6 @@ export class PaymentsController {
     @CurrentUser() user: JwtPayload,
     @Query('restaurantId') restaurantId?: string,
   ) {
-    const tenant = tenantFilter(user, restaurantId);
-    return this.fiscal.xReport(tenant.restaurantId);
+    return this.fiscal.xReport(tenantFilter(user, restaurantId).restaurantId);
   }
 }

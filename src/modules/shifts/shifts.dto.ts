@@ -5,6 +5,7 @@ import {
   IsMongoId,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -35,11 +36,18 @@ export class CloseShiftDto {
 
   @ApiPropertyOptional({
     description:
-      'Close the POS shift even though the Z-report failed. The failure is recorded on the shift and the fiscal shift stays open at the provider.',
+      'Close although some receipts have not reached the OFD. They and the Z-report stay in the queue and are sent when the connection is back.',
   })
   @IsOptional()
   @IsBoolean()
   forceWithoutZReport?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Close although guests are still seated at some tables',
+  })
+  @IsOptional()
+  @IsBoolean()
+  confirmOpenOrders?: boolean;
 }
 
 export class CashOperationDto {
@@ -56,4 +64,12 @@ export class CashOperationDto {
   @IsOptional()
   @IsString()
   reason?: string;
+
+  @ApiPropertyOptional({
+    description: 'Client-generated id; repeating it does not repeat the move',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  clientRequestId?: string;
 }
