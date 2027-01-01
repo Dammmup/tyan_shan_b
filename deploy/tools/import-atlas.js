@@ -91,6 +91,33 @@ async function localSales() {
   });
 }
 
+/** Restaurants whose receipts go to the real Webkassa. */
+const LIVE = { 'fiscal.mode': /^webkassa$/i };
+
+async function settleFiscal(trial) {
+  await withClient(env.appUri(), async (client) => {
+    const restaurants = client.db(env.DB_NAME).collection('restaurants');
+    if (trial) {
+      await restaurants.updateMany(LIVE, { $set: { 'fiscal.mode': 'mock' } });
+      ui.ok('Это проба: чеки в Webkassa не отправляются');
+      return;
+    }
+    // The cloud server could also take these from its own settings in Render.
+    const empty = { $in: [null, ''] };
+    const incomplete = await restaurants.countDocuments({
+      ...LIVE,
+      $or: [
+        { 'fiscal.cashboxUniqueNumber': empty },
+        { 'fiscal.login': empty, 'fiscal.apiKey': empty },
+      ],
+    });
+    if (incomplete)
+      ui.warn(
+        'Данные Webkassa хранились не в базе. Впишите их на сайте: Настройки, Фискализация',
+      );
+  });
+}
+
 ui.main(async () => {
   ui.say('\nПеренос данных из Atlas. В самом Atlas ничего не меняется.');
   ui.say(
@@ -110,7 +137,9 @@ ui.main(async () => {
   fs.mkdirSync(env.PATHS.tmp, { recursive: true });
   let source;
   let dbName;
+  let live = 0;
   let startedAt;
+  let trial = false;
   try {
     source = await plainUri(typed);
     await withClient(source, async (client) => {
@@ -134,6 +163,7 @@ ui.main(async () => {
           'В облаке не закрыта смена. Для окончательного переноса сначала закройте её',
         );
       if (openTables) ui.warn(`В облаке заняты столы: ${openTables}`);
+      live = await db.collection('restaurants').countDocuments(LIVE);
     });
 
     const sales = await localSales();
@@ -147,6 +177,15 @@ ui.main(async () => {
       }
     } else if (!(await ui.confirm('Перенести эти данные на компьютер?'))) {
       return 0;
+    }
+
+    // A rehearsal works on a copy of the real settings, and a test sale must
+    // not become a real receipt.
+    if (live) {
+      ui.say(
+        '\nВ кафе включена Webkassa. Если это проба, чеки с этого компьютера в неё не пойдут.',
+      );
+      trial = !(await ui.confirm('Это окончательный переезд?'));
     }
 
     ui.say('Скачиваю данные...');
@@ -202,6 +241,7 @@ ui.main(async () => {
       );
     }
     for (const about of await migrate()) ui.ok(`Данные обновлены: ${about}`);
+    if (live) await settleFiscal(trial);
 
     // The server brings old data up to date while it starts, so a start that
     // works is part of the move.
@@ -218,6 +258,7 @@ ui.main(async () => {
       at: new Date().toISOString(),
       from: maskUri(typed),
       database: dbName,
+      trial,
     });
   } catch (err) {
     if (safety) await replaceData(safety.file);

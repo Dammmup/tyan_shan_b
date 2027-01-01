@@ -35,6 +35,16 @@ async function checkDatabase() {
         'Передайте их в окне кассы, когда есть интернет',
       );
     else ui.ok('Непереданных чеков нет');
+    if (
+      env.readJson(env.PATHS.importState)?.trial &&
+      !(await db
+        .collection('restaurants')
+        .countDocuments({ 'fiscal.mode': /^webkassa$/i }))
+    )
+      attention(
+        'Пробная установка: чеки в Webkassa не отправляются',
+        'Для настоящей работы повторите перенос данных, пункт 6',
+      );
 
     const agent = await models.AgentToken.findOne({ isActive: true })
       .sort({ lastSeenAt: -1 })
