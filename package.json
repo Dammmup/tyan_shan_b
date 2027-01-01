@@ -12,7 +12,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "lint": "eslint \"{src,test}/**/*.ts\"",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
@@ -21,8 +21,9 @@
     "seed": "ts-node -r tsconfig-paths/register src/seed.ts",
     "import:menu": "ts-node -r tsconfig-paths/register src/import-menu-pdf.ts",
     "sync:roles": "ts-node -r tsconfig-paths/register src/sync-roles.ts",
-    "migrate:prepaid": "ts-node -r tsconfig-paths/register src/migrate-prepaid-to-payments.ts",
-    "update:centers": "ts-node -r tsconfig-paths/register src/update-centers.ts"
+    "secure:accounts": "ts-node -r tsconfig-paths/register src/secure-accounts.ts",
+    "lint:fix": "eslint \"{src,test}/**/*.ts\" --fix",
+    "test:all": "jest && jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -64,6 +65,7 @@
     "globals": "^17.0.0",
     "jest": "^30.0.0",
     "prettier": "^3.4.2",
+    "socket.io-client": "^4.8.4",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",

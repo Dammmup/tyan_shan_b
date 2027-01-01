@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsIn,
   IsInt,
   IsMongoId,
   IsOptional,
@@ -10,6 +11,8 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { TENDERS } from '../../common/enums';
+import type { Tender } from '../../common/enums';
 
 export class OrderItemInputDto {
   @ApiProperty()
@@ -63,10 +66,20 @@ export class CreateOrderDto {
   restaurantId?: string;
 }
 
-export class AddOrderItemDto extends OrderItemInputDto {}
+export class AddOrderItemDto extends OrderItemInputDto {
+  @ApiPropertyOptional({
+    description: 'Client-generated id; repeating it does not repeat the dish',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  clientRequestId?: string;
+}
 
 export class CreateSubOrderDto {
-  @ApiPropertyOptional({ description: 'Specific NEW item ids; default all NEW' })
+  @ApiPropertyOptional({
+    description: 'Specific NEW item ids; default all NEW',
+  })
   @IsOptional()
   @IsArray()
   @IsMongoId({ each: true })
@@ -79,7 +92,8 @@ export class TransferOrderDto {
   targetTableId!: string;
 
   @ApiPropertyOptional({
-    description: 'Item ids to move; omit to transfer all non-served active items',
+    description:
+      'Item ids to move; omit to transfer all non-served active items',
   })
   @IsOptional()
   @IsArray()
@@ -93,13 +107,22 @@ export class SetPrepaidDto {
   @Min(0)
   amountTiyns!: number;
 
-  @ApiPropertyOptional({ enum: ['CASH', 'CARD'] })
+  @ApiPropertyOptional({ enum: TENDERS })
   @IsOptional()
-  @IsString()
-  method?: 'CASH' | 'CARD';
+  @IsIn(TENDERS)
+  method?: Tender;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   note?: string;
+}
+
+export class MarkServedDto {
+  @ApiPropertyOptional({ description: 'Ready item ids; default all ready' })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  itemIds?: string[];
 }

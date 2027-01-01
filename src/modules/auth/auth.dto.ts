@@ -1,4 +1,11 @@
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class LoginDto {
@@ -20,6 +27,7 @@ export class LoginDto {
 export class LoginPinDto {
   @ApiProperty()
   @IsString()
+  @Matches(/^\d{4,8}$/, { message: 'PIN состоит из 4–8 цифр' })
   pin!: string;
 
   @ApiPropertyOptional()
@@ -34,6 +42,13 @@ export class RefreshDto {
   refreshToken!: string;
 }
 
+export class LogoutDto {
+  @ApiPropertyOptional({ description: 'Omit to sign out on every device' })
+  @IsOptional()
+  @IsString()
+  refreshToken?: string;
+}
+
 export class ChangePasswordDto {
   @ApiProperty()
   @IsString()
@@ -42,6 +57,7 @@ export class ChangePasswordDto {
 
   @ApiProperty()
   @IsString()
-  @MinLength(6)
+  @MinLength(8, { message: 'Новый пароль должен быть не короче 8 символов' })
+  @MaxLength(72)
   newPassword!: string;
 }

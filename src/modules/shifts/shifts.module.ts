@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
+import { EventsModule } from '../events/events.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { Order, OrderSchema } from '../orders/order.schemas';
-import { Payment, PaymentSchema } from '../payments/payment.schemas';
 import { Table, TableSchema } from '../halls/hall-table.schema';
 import {
   CashOperation,
@@ -19,12 +19,12 @@ import { ShiftsController } from './shifts.controller';
     MongooseModule.forFeature([
       { name: Shift.name, schema: ShiftSchema },
       { name: CashOperation.name, schema: CashOperationSchema },
-      { name: Payment.name, schema: PaymentSchema },
       { name: Order.name, schema: OrderSchema },
       { name: Table.name, schema: TableSchema },
     ]),
     AuditModule,
     PaymentsModule,
+    EventsModule,
   ],
   providers: [ShiftsService],
   controllers: [ShiftsController],

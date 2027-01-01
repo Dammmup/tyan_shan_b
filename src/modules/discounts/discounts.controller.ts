@@ -64,4 +64,10 @@ export class DiscountsController {
   ) {
     return this.discountsService.apply(user, orderId, dto);
   }
+
+  @Delete('orders/:orderId')
+  @Permissions(Permission.ORDER_DISCOUNT)
+  clear(@CurrentUser() user: JwtPayload, @Param('orderId') orderId: string) {
+    return this.discountsService.clear(user, orderId);
+  }
 }

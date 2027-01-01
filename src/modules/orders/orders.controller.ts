@@ -11,11 +11,16 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Permissions } from '../../common/decorators';
 import { Permission } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
+import { DepositsService } from '../payments/deposits.service';
+import { OrderKitchenService } from './order-kitchen.service';
+import { OrderTransferService } from './order-transfer.service';
 import { OrdersService } from './orders.service';
+import { PrecheckService } from './precheck.service';
 import {
   AddOrderItemDto,
   CreateOrderDto,
   CreateSubOrderDto,
+  MarkServedDto,
   SetPrepaidDto,
   TransferOrderDto,
 } from './orders.dto';
@@ -24,7 +29,13 @@ import {
 @ApiBearerAuth()
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly kitchen: OrderKitchenService,
+    private readonly transfers: OrderTransferService,
+    private readonly prechecks: PrecheckService,
+    private readonly deposits: DepositsService,
+  ) {}
 
   @Post()
   @Permissions(Permission.ORDER_CREATE)
@@ -38,8 +49,14 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Query('restaurantId') restaurantId?: string,
     @Query('status') status?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.ordersService.list(user, restaurantId, status);
+    return this.ordersService.list(
+      user,
+      restaurantId,
+      status,
+      limit ? Number(limit) : undefined,
+    );
   }
 
   @Get('by-table/:tableId')
@@ -85,13 +102,14 @@ export class OrdersController {
   }
 
   @Post(':id/prepaid')
-  @Permissions(Permission.ORDER_VIEW)
-  setPrepaid(
+  @Permissions(Permission.PAYMENT_CREATE)
+  async setPrepaid(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: SetPrepaidDto,
   ) {
-    return this.ordersService.setPrepaid(user, id, dto);
+    await this.deposits.setDeposit(user, id, dto);
+    return this.ordersService.getById(user, id);
   }
 
   @Post(':id/transfer')
@@ -101,22 +119,33 @@ export class OrdersController {
     @Param('id') id: string,
     @Body() dto: TransferOrderDto,
   ) {
-    return this.ordersService.transferToTable(user, id, dto);
+    return this.transfers.transfer(user, id, dto);
   }
 
   @Post(':id/suborders')
   @Permissions(Permission.ORDER_CREATE)
-  createSubOrder(
+  sendToKitchen(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: CreateSubOrderDto,
   ) {
-    return this.ordersService.createSubOrder(user, id, dto);
+    return this.kitchen.send(user, id, dto);
+  }
+
+  /** The waiter has carried ready dishes to the table. */
+  @Post(':id/served')
+  @Permissions(Permission.ORDER_CREATE)
+  served(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: MarkServedDto,
+  ) {
+    return this.kitchen.served(user, id, dto.itemIds);
   }
 
   @Post(':id/precheck')
   @Permissions(Permission.ORDER_CREATE)
   printPrecheck(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.ordersService.printPrecheck(user, id);
+    return this.prechecks.printFor(user, id);
   }
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
+import { EventsModule } from '../events/events.module';
 import {
   Category,
   CategorySchema,
@@ -32,6 +33,7 @@ import { MenuController } from './menu.controller';
       { name: ProductRecipe.name, schema: ProductRecipeSchema },
     ]),
     AuditModule,
+    EventsModule,
   ],
   providers: [MenuService],
   controllers: [MenuController],

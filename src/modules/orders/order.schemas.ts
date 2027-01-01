@@ -1,12 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import {
   OrderItemStatus,
   OrderStatus,
-  PaymentMethod,
   ProductionCenter,
   PRODUCTION_CENTER_VALUES,
+  TENDERS,
 } from '../../common/enums';
+import type { Tender } from '../../common/enums';
 
 export type OrderDocument = HydratedDocument<Order>;
 export type OrderItemDocument = HydratedDocument<OrderItem>;
@@ -14,7 +15,7 @@ export type SubOrderDocument = HydratedDocument<SubOrder>;
 
 @Schema({ _id: false })
 export class OrderItemModifierSnapshot {
-  @Prop({ type: Types.ObjectId })
+  @Prop({ type: SchemaTypes.ObjectId })
   modifierId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -30,13 +31,18 @@ export const OrderItemModifierSnapshotSchema = SchemaFactory.createForClass(
 
 @Schema({ timestamps: true, collection: 'order_items' })
 export class OrderItem {
-  @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Order',
+    required: true,
+    index: true,
+  })
   orderId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'SubOrder', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'SubOrder', default: null })
   subOrderId!: Types.ObjectId | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Product', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Product', required: true })
   productId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -63,7 +69,7 @@ export class OrderItem {
   status!: OrderItemStatus;
 
   /** Who voided the line and when — feeds the cancellations report. */
-  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   cancelledBy!: Types.ObjectId | null;
 
   @Prop({ type: Date, default: null })
@@ -77,13 +83,31 @@ export class OrderItem {
   @Prop({ default: false })
   stockDeducted!: boolean;
 
+  /** Portions of this line already refunded after payment. */
+  @Prop({ default: 0, min: 0 })
+  refundedQuantity!: number;
+
+  /** Sent by the client so a repeated tap or retry does not add the dish twice. */
+  @Prop({ type: String, default: null })
+  clientRequestId!: string | null;
+
   @Prop()
   note?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 }
 
@@ -92,7 +116,12 @@ OrderItemSchema.index({ restaurantId: 1, cancelledAt: -1 });
 
 @Schema({ timestamps: true, collection: 'sub_orders' })
 export class SubOrder {
-  @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Order',
+    required: true,
+    index: true,
+  })
   orderId!: Types.ObjectId;
 
   @Prop({ type: String, enum: PRODUCTION_CENTER_VALUES, required: true })
@@ -101,16 +130,29 @@ export class SubOrder {
   @Prop({ type: Number, required: true })
   sequence!: number;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'OrderItem' }], default: [] })
+  @Prop({
+    type: [{ type: SchemaTypes.ObjectId, ref: 'OrderItem' }],
+    default: [],
+  })
   itemIds!: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   createdBy!: Types.ObjectId;
 }
 
@@ -118,25 +160,45 @@ export const SubOrderSchema = SchemaFactory.createForClass(SubOrder);
 
 @Schema({ timestamps: true, collection: 'orders' })
 export class Order {
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Hall', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Hall', required: true })
   hallId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Table', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Table',
+    required: true,
+    index: true,
+  })
   tableId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   waiterId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Shift', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Shift', default: null })
   shiftId!: Types.ObjectId | null;
 
-  @Prop({ type: String, enum: OrderStatus, default: OrderStatus.OPEN, index: true })
+  @Prop({
+    type: String,
+    enum: OrderStatus,
+    default: OrderStatus.OPEN,
+    index: true,
+  })
   status!: OrderStatus;
 
   /** Subtotal before discount, tiyns. */
@@ -155,15 +217,19 @@ export class Order {
   @Prop({ required: true, default: 0, min: 0 })
   totalTiyns!: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'Discount', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Discount', default: null })
   discountId!: Types.ObjectId | null;
 
   /** Guest deposit / prepayment in tiyns (applied before final payment). */
   @Prop({ default: 0, min: 0 })
   prepaidTiyns!: number;
 
-  @Prop({ type: String, enum: [PaymentMethod.CASH, PaymentMethod.CARD], default: null })
-  prepaidMethod!: PaymentMethod.CASH | PaymentMethod.CARD | null;
+  @Prop({
+    type: String,
+    enum: TENDERS,
+    default: null,
+  })
+  prepaidMethod!: Tender | null;
 
   @Prop()
   prepaidNote?: string;
@@ -184,15 +250,34 @@ export class Order {
   @Prop({ type: Date, default: null, index: true })
   paidAt!: Date | null;
 
-  /** First successful precheck print (waiters may print only once). */
+  /** When the guest was first shown the bill. */
   @Prop({ type: Date, default: null })
   precheckPrintedAt!: Date | null;
+
+  /** What the last printed pre-check said, to know when it is out of date. */
+  @Prop({ type: Number, default: null })
+  precheckTotalTiyns!: number | null;
+
+  /** Money given back to the guest after the order was paid. */
+  @Prop({ default: 0, min: 0 })
+  refundedTiyns!: number;
+
+  /**
+   * Up while a deposit or a refund is being written. Still up after a restart
+   * means the power went out half-way: see MoneyRecoveryService.
+   */
+  @Prop({ default: false })
+  moneyPending!: boolean;
 
   @Prop({ type: Date, default: null })
   cancelledAt!: Date | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   cancelledBy!: Types.ObjectId | null;
+
+  /** Set when this bill was emptied into another one rather than cancelled. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Order', default: null })
+  mergedIntoOrderId!: Types.ObjectId | null;
 
   /** Order total at the moment of cancellation — kept for the cancellations report. */
   @Prop({ type: Number, default: null })
@@ -202,4 +287,6 @@ export class Order {
 export const OrderSchema = SchemaFactory.createForClass(Order);
 OrderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 });
 OrderSchema.index({ shiftId: 1, status: 1 });
+OrderSchema.index({ restaurantId: 1, paidAt: -1 });
 OrderSchema.index({ restaurantId: 1, precheckPrintedAt: -1 });
+OrderSchema.index({ tableId: 1, status: 1 });

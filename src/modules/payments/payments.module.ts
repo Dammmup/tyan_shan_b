@@ -3,38 +3,58 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
 import { EventsModule } from '../events/events.module';
 import { Table, TableSchema } from '../halls/hall-table.schema';
-import { Order, OrderItem, OrderItemSchema, OrderSchema } from '../orders/order.schemas';
 import {
-  Printer,
-  PrinterSchema,
-  PrintJob,
-  PrintJobSchema,
-} from '../printers/printer.schemas';
+  KitchenOrder,
+  KitchenOrderSchema,
+} from '../kitchen/kitchen-order.schema';
+import { BillModule } from '../orders/bill.module';
+import { PrintQueueModule } from '../printers/print-queue.module';
 import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
-import { Shift, ShiftSchema } from '../shifts/shift.schemas';
+import {
+  CashOperation,
+  CashOperationSchema,
+  Shift,
+  ShiftSchema,
+} from '../shifts/shift.schemas';
+import { DepositsService } from './deposits.service';
+import { DrawerService } from './drawer.service';
 import { FiscalService } from './fiscal.service';
-import { Payment, PaymentSchema, Refund, RefundSchema } from './payment.schemas';
-import { PaymentsService } from './payments.service';
+import {
+  Payment,
+  PaymentSchema,
+  Refund,
+  RefundSchema,
+} from './payment.schemas';
+import { MoneyRecoveryService } from './money-recovery.service';
 import { PaymentsController } from './payments.controller';
+import { PaymentsService } from './payments.service';
+import { RefundsService } from './refunds.service';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Payment.name, schema: PaymentSchema },
       { name: Refund.name, schema: RefundSchema },
-      { name: Order.name, schema: OrderSchema },
-      { name: OrderItem.name, schema: OrderItemSchema },
       { name: Table.name, schema: TableSchema },
       { name: Shift.name, schema: ShiftSchema },
-      { name: Printer.name, schema: PrinterSchema },
-      { name: PrintJob.name, schema: PrintJobSchema },
+      { name: CashOperation.name, schema: CashOperationSchema },
+      { name: KitchenOrder.name, schema: KitchenOrderSchema },
       { name: Restaurant.name, schema: RestaurantSchema },
     ]),
+    BillModule,
+    PrintQueueModule,
     EventsModule,
     AuditModule,
   ],
-  providers: [PaymentsService, FiscalService],
+  providers: [
+    PaymentsService,
+    RefundsService,
+    DepositsService,
+    DrawerService,
+    FiscalService,
+    MoneyRecoveryService,
+  ],
   controllers: [PaymentsController],
-  exports: [PaymentsService, FiscalService, MongooseModule],
+  exports: [DepositsService, DrawerService, FiscalService, MongooseModule],
 })
 export class PaymentsModule {}

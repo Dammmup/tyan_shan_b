@@ -13,6 +13,7 @@ describe('PricingService.computeOrderTotals', () => {
     null as never,
     null as never,
     null as never,
+    null as never,
   );
 
   const line = (lineTotalTiyns: number, status = OrderItemStatus.NEW) => ({
@@ -21,7 +22,11 @@ describe('PricingService.computeOrderTotals', () => {
   });
 
   it('adds up active lines and applies the service charge after the discount', () => {
-    const totals = pricing.computeOrderTotals([line(10_000_00), line(5_000_00)], 0, 10);
+    const totals = pricing.computeOrderTotals(
+      [line(10_000_00), line(5_000_00)],
+      0,
+      10,
+    );
     expect(totals.subtotalTiyns).toBe(15_000_00);
     expect(totals.serviceChargeTiyns).toBe(1_500_00);
     expect(totals.totalTiyns).toBe(16_500_00);
@@ -57,8 +62,14 @@ describe('PricingService.computeOrderTotals', () => {
       [[10_000_00, 20_000_00, 30_000_00], 7_777_77, 12],
     ];
     for (const [lines, discount, percent] of cases) {
-      const t = pricing.computeOrderTotals(lines.map((v) => line(v)), discount, percent);
-      expect(t.totalTiyns).toBe(t.subtotalTiyns - t.discountTiyns + t.serviceChargeTiyns);
+      const t = pricing.computeOrderTotals(
+        lines.map((v) => line(v)),
+        discount,
+        percent,
+      );
+      expect(t.totalTiyns).toBe(
+        t.subtotalTiyns - t.discountTiyns + t.serviceChargeTiyns,
+      );
     }
   });
 
@@ -69,15 +80,51 @@ describe('PricingService.computeOrderTotals', () => {
    */
   it('reconciles with the per-line allocation used by the products report', () => {
     const lineTotals = [3_333_00, 3_333_00, 3_334_00];
-    const totals = pricing.computeOrderTotals(lineTotals.map((v) => line(v)), 1_111_00, 10);
+    const totals = pricing.computeOrderTotals(
+      lineTotals.map((v) => line(v)),
+      1_111_00,
+      10,
+    );
 
-    const discountShares = allocateProportionally(totals.discountTiyns, lineTotals);
-    const serviceShares = allocateProportionally(totals.serviceChargeTiyns, lineTotals);
+    const discountShares = allocateProportionally(
+      totals.discountTiyns,
+      lineTotals,
+    );
+    const serviceShares = allocateProportionally(
+      totals.serviceChargeTiyns,
+      lineTotals,
+    );
     const net = lineTotals.reduce(
       (sum, gross, i) => sum + gross - discountShares[i] + serviceShares[i],
       0,
     );
 
     expect(net).toBe(totals.totalTiyns);
+  });
+
+  it('rounds the bill to whole tenge when the house rule says so', () => {
+    const cases: Array<[number[], number, number]> = [
+      [[1_234_00, 777_00], 201_10, 10],
+      [[333_00], 23_31, 10],
+      [[1_250_50], 0, 10],
+    ];
+    for (const [lines, discount, percent] of cases) {
+      const t = pricing.computeOrderTotals(
+        lines.map((v) => line(v)),
+        discount,
+        percent,
+        true,
+      );
+      expect(t.totalTiyns % 100).toBe(0);
+      expect(t.totalTiyns).toBe(
+        t.subtotalTiyns - t.discountTiyns + t.serviceChargeTiyns,
+      );
+    }
+  });
+
+  it('adds nothing for rounding when there is no service charge', () => {
+    const t = pricing.computeOrderTotals([line(1_250_50)], 0, 0, true);
+    expect(t.serviceChargeTiyns).toBe(0);
+    expect(t.totalTiyns).toBe(1_250_50);
   });
 });

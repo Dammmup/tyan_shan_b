@@ -42,7 +42,11 @@ export class ShiftsController {
     @Query('restaurantId') restaurantId?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.shiftsService.list(user, restaurantId, limit ? Number(limit) : 20);
+    return this.shiftsService.list(
+      user,
+      restaurantId,
+      limit ? Number(limit) : 20,
+    );
   }
 
   @Post(':id/close')

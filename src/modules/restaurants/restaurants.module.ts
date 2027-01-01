@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
 import { Restaurant, RestaurantSchema } from './restaurant.schema';
+import { RestaurantPolicyService } from './restaurant-policy.service';
 import { RestaurantsService } from './restaurants.service';
 import { RestaurantsController } from './restaurants.controller';
 
@@ -12,8 +13,8 @@ import { RestaurantsController } from './restaurants.controller';
     ]),
     AuditModule,
   ],
-  providers: [RestaurantsService],
+  providers: [RestaurantsService, RestaurantPolicyService],
   controllers: [RestaurantsController],
-  exports: [RestaurantsService, MongooseModule],
+  exports: [RestaurantsService, RestaurantPolicyService, MongooseModule],
 })
 export class RestaurantsModule {}

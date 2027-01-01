@@ -1,4 +1,11 @@
-import { Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseEnumPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Permissions } from '../../common/decorators';
 import { KitchenStatus, Permission } from '../../common/enums';
@@ -15,7 +22,8 @@ export class KitchenController {
   @Permissions(Permission.KITCHEN_VIEW)
   list(
     @CurrentUser() user: JwtPayload,
-    @Query('status') status?: KitchenStatus,
+    @Query('status', new ParseEnumPipe(KitchenStatus, { optional: true }))
+    status?: KitchenStatus,
     @Query('restaurantId') restaurantId?: string,
   ) {
     return this.kitchenService.list(user, status, restaurantId);

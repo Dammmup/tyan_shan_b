@@ -13,7 +13,12 @@ import { CurrentUser, Permissions } from '../../common/decorators';
 import { Permission } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { UsersService } from './users.service';
-import { CreateUserDto, SetPinDto, UpdateUserDto } from './users.dto';
+import {
+  CreateUserDto,
+  ResetPasswordDto,
+  SetPinDto,
+  UpdateUserDto,
+} from './users.dto';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -66,5 +71,15 @@ export class UsersController {
     @Body() dto: SetPinDto,
   ) {
     return this.usersService.setPin(user, id, dto);
+  }
+
+  @Post(':id/password')
+  @Permissions(Permission.USER_MANAGE)
+  resetPassword(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: ResetPasswordDto,
+  ) {
+    return this.usersService.resetPassword(user, id, dto);
   }
 }

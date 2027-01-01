@@ -7,4 +7,6 @@ export class JwtPayload {
   permissions!: string[];
   email?: string;
   name?: string;
+  /** Goes up when every session of the user has to end. */
+  tokenVersion?: number;
 }

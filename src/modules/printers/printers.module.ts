@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AuditModule } from '../audit/audit.module';
 import { EventsModule } from '../events/events.module';
 import {
   Printer,
@@ -20,6 +21,7 @@ import { PrintersController } from './printers.controller';
       { name: PrinterAgentToken.name, schema: PrinterAgentTokenSchema },
     ]),
     EventsModule,
+    AuditModule,
   ],
   providers: [PrintersService],
   controllers: [PrintersController],

@@ -1,4 +1,4 @@
-import { PaymentMethod } from '../enums';
+import { PaymentMethod, Tender, TENDERS } from '../enums';
 
 /** Minimal shape both Mongoose documents and lean objects satisfy. */
 export interface PaymentLike {
@@ -15,7 +15,7 @@ export interface MethodTotal {
 /**
  * Break payments down to real tender types.
  * A SPLIT row is never reported as its own method — it is expanded into its
- * CASH/CARD parts so that every report answers "how much cash" the same way.
+ * parts so that every report answers "how much cash" the same way.
  */
 export function totalsByMethod(
   payments: PaymentLike[],
@@ -29,13 +29,15 @@ export function totalsByMethod(
   };
 
   for (const p of payments) {
-    if (p.method === PaymentMethod.SPLIT) {
+    if ((p.method as PaymentMethod) === PaymentMethod.SPLIT) {
       const parts = p.splits ?? [];
       // A split check is one guest transaction: count it against the part that
       // carried the larger amount, so counts still sum to the number of checks.
       let leadIndex = 0;
       for (let i = 1; i < parts.length; i += 1) {
-        if ((parts[i]?.amountTiyns || 0) > (parts[leadIndex]?.amountTiyns || 0)) {
+        if (
+          (parts[i]?.amountTiyns || 0) > (parts[leadIndex]?.amountTiyns || 0)
+        ) {
           leadIndex = i;
         }
       }
@@ -80,4 +82,52 @@ export function allocateProportionally(
     remainder = 0;
   }
   return shares;
+}
+
+/**
+ * Same split, but in whole tenge whenever the amount is whole tenge, so that a
+ * share of it can be handed back in cash.
+ */
+export function allocateWholeTenge(
+  amountTiyns: number,
+  weights: number[],
+): number[] {
+  const total = Math.trunc(amountTiyns) || 0;
+  if (total % 100 !== 0) return allocateProportionally(total, weights);
+  return allocateProportionally(total / 100, weights).map((v) => v * 100);
+}
+
+/** What came in by each way of paying, without empty ones. */
+export function tenderParts(
+  docs: PaymentLike[],
+): Array<{ method: Tender; amountTiyns: number }> {
+  const totals = totalsByMethod(docs);
+  return TENDERS.map((method) => ({
+    method,
+    amountTiyns: totals[method]?.amountTiyns ?? 0,
+  })).filter((p) => p.amountTiyns > 0);
+}
+
+/** The same, the way a receipt lists it. */
+export interface TenderSums {
+  cashTiyns: number;
+  cardTiyns: number;
+  /** Absent on receipts issued before mobile payments were accepted. */
+  qrTiyns?: number;
+}
+
+const SUM_KEY: Record<Tender, keyof TenderSums> = {
+  [PaymentMethod.CASH]: 'cashTiyns',
+  [PaymentMethod.CARD]: 'cardTiyns',
+  [PaymentMethod.QR]: 'qrTiyns',
+};
+
+export function tenderSums(docs: PaymentLike[]): Required<TenderSums> {
+  const sums = { cashTiyns: 0, cardTiyns: 0, qrTiyns: 0 };
+  for (const p of tenderParts(docs)) sums[SUM_KEY[p.method]] = p.amountTiyns;
+  return sums;
+}
+
+export function tenderTotal(sums: TenderSums): number {
+  return sums.cashTiyns + sums.cardTiyns + (sums.qrTiyns ?? 0);
 }

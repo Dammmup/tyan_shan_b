@@ -28,6 +28,7 @@ export class ReportsController {
       dateFrom: q.dateFrom,
       dateTo: q.dateTo,
       shiftId: q.shiftId,
+      limit: q.limit,
     };
   }
 
@@ -51,7 +52,10 @@ export class ReportsController {
 
   @Get('by-payment-methods')
   @Permissions(Permission.REPORT_VIEW)
-  byPaymentMethods(@CurrentUser() user: JwtPayload, @Query() q: ReportScopeQuery) {
+  byPaymentMethods(
+    @CurrentUser() user: JwtPayload,
+    @Query() q: ReportScopeQuery,
+  ) {
     return this.reportsService.byPaymentMethods(user, this.scope(q));
   }
 

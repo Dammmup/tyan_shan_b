@@ -3,9 +3,11 @@ import {
   IsEnum,
   IsInt,
   IsMongoId,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -14,6 +16,8 @@ import { DiscountType } from '../../common/enums';
 export class CreateDiscountDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
   name!: string;
 
   @ApiProperty({ enum: DiscountType })
@@ -47,6 +51,8 @@ export class UpdateDiscountDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
   name?: string;
 
   @ApiPropertyOptional({ enum: DiscountType })

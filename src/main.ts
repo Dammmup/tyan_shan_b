@@ -30,14 +30,20 @@ async function bootstrap() {
     }),
   );
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Tyan Shan Restaurant API')
-    .setDescription('Restaurant automation MVP API')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, document);
+  // The API description is for developers; a working till does not publish it.
+  if (config.get<string>('API_DOCS') === '1') {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('Tyan Shan Restaurant API')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    SwaggerModule.setup(
+      'docs',
+      app,
+      SwaggerModule.createDocument(app, swaggerConfig),
+    );
+  }
+  app.enableShutdownHooks();
 
   // Cafe computer: this process also serves the built site (no-op in the cloud)
   setupLocalMode(app);
@@ -45,9 +51,7 @@ async function bootstrap() {
   // Render/Railway inject PORT; bind 0.0.0.0 so the platform health check sees an open port
   const port = Number(process.env.PORT ?? config.get('PORT') ?? 3000);
   await app.listen(port, '0.0.0.0');
-  console.log(
-    `API listening on 0.0.0.0:${port}  /api/v1  docs /docs`,
-  );
+  console.log(`API listening on 0.0.0.0:${port}  /api/v1`);
 }
 
 void bootstrap();

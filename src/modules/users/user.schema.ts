@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { UserStatus } from '../../common/enums';
 
 export type UserDocument = HydratedDocument<User>;
@@ -18,24 +18,34 @@ export class User {
   @Prop({ select: false })
   pinHash?: string;
 
-  /** Plain PIN for owner/admin display (login still uses pinHash). */
-  @Prop({ select: false })
-  pinCode?: string;
-
-  @Prop({ type: Types.ObjectId, ref: 'Role', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Role', required: true })
   roleId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', default: null, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Restaurant',
+    default: null,
+    index: true,
+  })
   restaurantId!: Types.ObjectId | null;
 
   @Prop({ type: String, enum: UserStatus, default: UserStatus.ACTIVE })
   status!: UserStatus;
 
+  /** Tokens issued by earlier versions; new ones live in auth_sessions. */
   @Prop({ type: [String], default: [] })
   refreshTokens!: string[];
+
+  @Prop({ default: 0 })
+  tokenVersion!: number;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

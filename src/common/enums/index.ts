@@ -20,6 +20,14 @@ export enum OrderStatus {
   CANCELLED = 'CANCELLED',
 }
 
+/** The guest is still at the table. */
+export const OPEN_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.OPEN,
+  OrderStatus.IN_PROGRESS,
+  OrderStatus.READY,
+  OrderStatus.SERVED,
+];
+
 export enum OrderItemStatus {
   NEW = 'NEW',
   SENT = 'SENT',
@@ -37,6 +45,14 @@ export enum KitchenStatus {
   SERVED = 'SERVED',
   CANCELLED = 'CANCELLED',
 }
+
+/** Tickets the kitchen still has to do something about. */
+export const ACTIVE_KITCHEN_STATUSES: KitchenStatus[] = [
+  KitchenStatus.NEW,
+  KitchenStatus.ACCEPTED,
+  KitchenStatus.COOKING,
+  KitchenStatus.READY,
+];
 
 export enum ProductionCenter {
   COLD = 'COLD',
@@ -60,10 +76,7 @@ export const PRODUCTION_CENTER_VALUES: ProductionCenter[] = [
 export function normalizeProductionCenter(
   value?: string | null,
 ): ProductionCenter {
-  if (
-    value &&
-    (PRODUCTION_CENTER_VALUES as string[]).includes(value)
-  ) {
+  if (value && (PRODUCTION_CENTER_VALUES as string[]).includes(value)) {
     return value as ProductionCenter;
   }
   return ProductionCenter.KITCHEN;
@@ -72,8 +85,18 @@ export function normalizeProductionCenter(
 export enum PaymentMethod {
   CASH = 'CASH',
   CARD = 'CARD',
+  /** Mobile payment: the guest scans a code or sends the money from a bank app. */
+  QR = 'QR',
   SPLIT = 'SPLIT',
 }
+
+/** Ways money changes hands. SPLIT is not one of them: it is a mix of these. */
+export const TENDERS = [
+  PaymentMethod.CASH,
+  PaymentMethod.CARD,
+  PaymentMethod.QR,
+] as const;
+export type Tender = (typeof TENDERS)[number];
 
 /** SALE — final settlement of a check. PREPAY — guest deposit taken before the check closes. */
 export enum PaymentKind {

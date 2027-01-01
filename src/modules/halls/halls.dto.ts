@@ -1,10 +1,13 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsMongoId,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -13,6 +16,8 @@ import { TableStatus } from '../../common/enums';
 export class CreateHallDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
   name!: string;
 
   @ApiPropertyOptional()
@@ -30,6 +35,8 @@ export class UpdateHallDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
   name?: string;
 
   @ApiPropertyOptional()
@@ -46,6 +53,8 @@ export class UpdateHallDto {
 export class CreateTableDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
   name!: string;
 
   @ApiProperty()
@@ -90,6 +99,8 @@ export class UpdateTableDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
   name?: string;
 
   @ApiPropertyOptional()
@@ -105,21 +116,24 @@ export class UpdateTableDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
+  @Min(20)
   width?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
+  @Min(20)
   height?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()
+  @Min(1)
   seats?: number;
 
   @ApiPropertyOptional({ enum: TableStatus })
   @IsOptional()
-  @IsString()
+  @IsIn([TableStatus.FREE, TableStatus.RESERVED, TableStatus.DISABLED])
   status?: TableStatus;
 
   @ApiPropertyOptional()
