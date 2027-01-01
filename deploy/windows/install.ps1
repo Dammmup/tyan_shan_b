@@ -85,6 +85,7 @@ function Add-Data([string]$Node, [string]$App) {
 
 if (-not (Test-Admin)) {
     $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Root `"$Root`" -Port $Port"
+    if ($Silent) { $arguments += ' -Silent' }
     Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments
     exit 0
 }
