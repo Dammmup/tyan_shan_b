@@ -280,7 +280,14 @@ export class MenuService {
     if (dto.modifierGroupIds !== undefined) {
       doc.modifierGroupIds = await this.ownGroups(rid, dto.modifierGroupIds);
     }
-    if (dto.trackStock !== undefined) doc.trackStock = dto.trackStock;
+    if (dto.trackStock !== undefined) {
+      doc.trackStock = dto.trackStock;
+      // Nobody counts it any more, so an empty stock no longer stops it.
+      if (!dto.trackStock && doc.stoppedBy === 'AUTO') {
+        doc.availability = ProductAvailability.AVAILABLE;
+        doc.stoppedBy = null;
+      }
+    }
     if (dto.stockQty !== undefined) doc.stockQty = Math.trunc(dto.stockQty);
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
