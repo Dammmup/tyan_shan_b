@@ -62,6 +62,22 @@ function readJson(file, fallback = null) {
   }
 }
 
+/** On Windows another process, often the antivirus, may hold a file for a moment. */
+function rename(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      if (attempt >= 40 || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) {
+        fs.rmSync(from, { force: true });
+        throw err;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 /** Replace a file in one step, so a power cut never leaves half of it. */
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -73,19 +89,7 @@ function writeJson(file, value) {
   } finally {
     fs.closeSync(fd);
   }
-  for (let attempt = 0; ; attempt++) {
-    try {
-      fs.renameSync(tmp, file);
-      return;
-    } catch (err) {
-      // Windows refuses while another process (or the antivirus) has it open.
-      if (attempt >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) {
-        fs.rmSync(tmp, { force: true });
-        throw err;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-    }
-  }
+  rename(tmp, file);
 }
 
 function settings() {
@@ -166,6 +170,7 @@ module.exports = {
   currentVersion,
   loadMongo,
   readJson,
+  rename,
   secrets,
   serverDir,
   serverRequire,

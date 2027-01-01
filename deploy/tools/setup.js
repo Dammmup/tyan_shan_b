@@ -86,7 +86,7 @@ ui.main(async () => {
   fs.writeFileSync(
     PATHS.mongodCfg,
     [
-      '# Создано установщиком «Тянь-Шань». Правки пропадут при обновлении.',
+      '# Written by setup.js, changes are lost with the next update.',
       'storage:',
       `  dbPath: ${yamlPath(PATHS.db)}`,
       '  wiredTiger:',

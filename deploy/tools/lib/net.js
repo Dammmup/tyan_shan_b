@@ -28,12 +28,15 @@ function interfaces() {
 function routedAddress() {
   return new Promise((resolve) => {
     const s = dgram.createSocket('udp4');
+    let finished = false;
     const done = (v) => {
+      if (finished) return;
+      finished = true;
       s.close();
       resolve(v);
     };
     s.on('error', () => done(null));
-    s.connect(53, '192.0.2.1', () => done(s.address().address));
+    s.connect(53, '192.0.2.1', (err) => done(err ? null : s.address().address));
   });
 }
 

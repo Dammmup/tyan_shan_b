@@ -13,6 +13,7 @@ const {
   total,
   withClient,
 } = require('./mongo');
+const { isEmpty } = require('./replace-data');
 const { toDelete } = require('./retention');
 const { two } = require('./ui');
 
@@ -120,7 +121,7 @@ async function makeCopy(reason) {
       counts: after,
       verified: true,
     };
-    fs.renameSync(partial, file);
+    env.rename(partial, file);
     env.writeJson(`${file}.json`, meta);
     return { ...meta, file };
   } finally {
@@ -155,6 +156,11 @@ async function backupLocal(reason) {
   const unlock = lock();
   const { backup } = env.settings();
   patchState('local', { lastAttemptAt: new Date().toISOString() });
+  // A new computer waits for its data: an empty copy would only be in the way.
+  if (reason === 'schedule' && (await isEmpty())) {
+    unlock();
+    return null;
+  }
   try {
     const copy = await makeCopy(reason);
     prune(PATHS.backups, backup.keepDays);

@@ -3,9 +3,11 @@
 #
 #   -Root   куда ставить (по умолчанию C:\TyanShan)
 #   -Port   порт сайта (по умолчанию 80, а если он занят, 8080)
+#   -Silent без вопросов и с пустой базой, для автоматической проверки
 param(
     [string]$Root = 'C:\TyanShan',
-    [int]$Port = 0
+    [int]$Port = 0,
+    [switch]$Silent
 )
 
 $script:Root = $Root
@@ -25,7 +27,7 @@ function Test-Computer {
     if ($build -ge 22000 -or ($os.ProductType -ne 1 -and $build -ge 20348)) { Write-Ok "$($os.Caption), сборка $build" }
     elseif ($build -ge 17763) {
         Write-Attention "$($os.Caption): MongoDB 8 официально поддерживает Windows 11 и Windows Server 2022."
-        if (-not (Read-Yes 'На этой Windows база, скорее всего, заработает, но без гарантий. Продолжить?')) { exit 1 }
+        if (-not $Silent -and -not (Read-Yes 'На этой Windows база, скорее всего, заработает, но без гарантий. Продолжить?')) { exit 1 }
     }
     else { throw "$($os.Caption) слишком старая. Нужна Windows 11." }
 
@@ -88,6 +90,7 @@ if (-not (Test-Admin)) {
 }
 
 $transcript = $false
+$failed = $false
 try {
     $updating = [bool](Get-CurrentVersion)
     Write-Host ''
@@ -102,7 +105,7 @@ try {
         Write-Host '  - отключены сон и гибернация, пока компьютер включён в розетку;'
         Write-Host '  - на рабочем столе появятся два ярлыка.'
         Write-Host ''
-        if (-not (Read-Yes 'Продолжить?')) { exit 0 }
+        if (-not $Silent -and -not (Read-Yes 'Продолжить?')) { exit 0 }
     }
 
     Write-Step 'Проверяю компьютер'
@@ -146,7 +149,7 @@ try {
     Set-Shortcuts $settings.port
     Write-Ok 'Автозапуск, доступ для планшетов и электропитание настроены'
 
-    if ((Invoke-Tool $node $app 'accounts.js' @('has-data')) -ne 0) { Add-Data $node $app }
+    if (-not $Silent -and (Invoke-Tool $node $app 'accounts.js' @('has-data')) -ne 0) { Add-Data $node $app }
 
     Write-Step 'Проверка'
     Start-Sleep -Seconds 5
@@ -164,6 +167,7 @@ try {
     }
 }
 catch {
+    $failed = $true
     Write-Host ''
     Write-Host "  [НЕТ] $($_.Exception.Message)" -ForegroundColor Red
     Write-Host '  Ничего страшного: исправьте причину и запустите install.cmd ещё раз, он продолжит.'
@@ -171,6 +175,9 @@ catch {
 }
 finally {
     if ($transcript) { Stop-Transcript | Out-Null }
-    Write-Host ''
-    Read-Host 'Нажмите Enter, чтобы закрыть окно' | Out-Null
+    if (-not $Silent) {
+        Write-Host ''
+        Read-Host 'Нажмите Enter, чтобы закрыть окно' | Out-Null
+    }
 }
+if ($failed) { exit 1 }

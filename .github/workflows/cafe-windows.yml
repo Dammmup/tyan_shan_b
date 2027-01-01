@@ -1,0 +1,62 @@
+name: Cafe computer (Windows)
+
+# Installs the package on a real Windows machine, the way a cafe does it.
+on: workflow_dispatch
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: backend
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/tyan_shan_f
+          path: frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the package
+        run: |
+          Push-Location frontend; npm.cmd ci --no-audit --no-fund; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          node backend/deploy/build-package.mjs --site frontend --out package
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive package\tyan-shan-cafe.zip C:\TyanShanSetup
+      - name: Install
+        run: |
+          C:\TyanShanSetup\install.cmd -Silent -Port 8088
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Owner, site and sign-in
+        run: |
+          $env:TS_ROOT = 'C:\TyanShan'
+          $node = (Get-ScheduledTask -TaskName 'Tyan-Shan').Actions[0].Execute
+          $tools = "C:\TyanShan\app\$((Get-Content C:\TyanShan\app\current.json -Raw | ConvertFrom-Json).version)\tools"
+          "Test Cafe`nOwner`nowner@test.kz`nLong-enough-1`nLong-enough-1" | & $node "$tools\accounts.js" owner
+          if ($LASTEXITCODE) { exit 1 }
+          $body = @{ email = 'owner@test.kz'; password = 'Long-enough-1' } | ConvertTo-Json
+          $login = Invoke-RestMethod http://127.0.0.1:8088/api/v1/auth/login -Method Post -ContentType 'application/json' -Body $body
+          if (-not $login.accessToken) { throw 'No sign-in' }
+          if ((Invoke-WebRequest http://127.0.0.1:8088/ -UseBasicParsing).Content -notmatch 'id="root"') { throw 'No site' }
+      - name: Copy, restore and a killed server
+        run: |
+          $env:TS_ROOT = 'C:\TyanShan'
+          $node = (Get-ScheduledTask -TaskName 'Tyan-Shan').Actions[0].Execute
+          $tools = "C:\TyanShan\app\$((Get-Content C:\TyanShan\app\current.json -Raw | ConvertFrom-Json).version)\tools"
+          & $node "$tools\backup.js" --local; if ($LASTEXITCODE) { exit 1 }
+          [Console]::OutputEncoding = $OutputEncoding = New-Object Text.UTF8Encoding $false
+          "1`nyes" | & $node "$tools\restore.js"; if ($LASTEXITCODE) { exit 1 }
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'TyanShan' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 90
+          if (-not (Invoke-RestMethod http://127.0.0.1:8088/healthz).ok) { throw 'The server did not come back' }
+      - name: Install again over the same version
+        run: |
+          C:\TyanShanSetup\install.cmd -Silent
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Logs
+        if: always()
+        run: Get-ChildItem C:\TyanShan\logs -File | ForEach-Object { "==== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
