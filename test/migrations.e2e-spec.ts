@@ -22,6 +22,7 @@ describe('a database written by an earlier version', () => {
       fiscal: {
         mode: 'mock',
         vatEnabled: true,
+        prepaymentReceipt: 'SEPARATE',
         taxPercent: 12,
         taxType: 100,
       },
@@ -159,6 +160,25 @@ describe('a database written by an earlier version', () => {
     const [row] = await cafe.find('restaurants', { _id: cafe.ids.restaurant });
     expect(row.fiscal.taxPercent).toBe(16);
     expect(row.fiscal).not.toHaveProperty('taxType');
+  });
+
+  it('switches VAT and the receipt for a deposit off, once', async () => {
+    const fiscal = async () =>
+      (await cafe.find('restaurants', { _id: cafe.ids.restaurant }))[0].fiscal;
+    expect(await fiscal()).toMatchObject({
+      vatEnabled: false,
+      prepaymentReceipt: 'WITH_FINAL',
+    });
+    // The owner may turn it back on; the next start leaves that alone.
+    const path = `/restaurants/${String(cafe.ids.restaurant)}`;
+    await cafe.ok('owner', 'PATCH', path, {
+      fiscal: { vatEnabled: true, prepaymentReceipt: 'SEPARATE' },
+    });
+    await migrate(cafe.db);
+    expect(await fiscal()).toMatchObject({
+      vatEnabled: true,
+      prepaymentReceipt: 'SEPARATE',
+    });
   });
 
   it('keeps PINs only as hashes and clears the ones two people shared', async () => {

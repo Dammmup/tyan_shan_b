@@ -465,7 +465,7 @@ export class FiscalService
         ? await this.receiptForPayment(due.doc, restaurant)
         : await this.receiptForRefund(due.doc);
     const expected =
-      due.type === 'payment' ? tenderTotal(receipt) : due.doc.amountTiyns;
+      due.type === 'payment' ? tenderTotal(receipt) : refundTotal(due.doc);
     // Catch our own arithmetic before the provider does: a mismatch here is a
     // bug in totals, not a connection problem, and must not look like one.
     if (receiptTotal(receipt) !== expected) {
@@ -555,7 +555,18 @@ export class FiscalService
     restaurant: RestaurantDocument | null,
   ): Promise<Receipt> {
     if (payment.kind === PaymentKind.PREPAY) {
-      return depositReceipt(payment, payment.orderId, false);
+      return {
+        refund: false,
+        lines: [
+          {
+            name: depositLabel(payment.orderId),
+            quantity: 1,
+            priceTiyns: payment.amountTiyns,
+          },
+        ],
+        modifiers: [],
+        ...tenderSums([payment]),
+      };
     }
     const [order, items, basis] = await Promise.all([
       this.orderModel.findById(payment.orderId).exec(),
@@ -608,14 +619,24 @@ export class FiscalService
   }
 
   private async receiptForRefund(refund: RefundDocument): Promise<Receipt> {
-    const sums = tenderSums([refund]);
+    const sums = refund.receiptBasis ?? tenderSums([refund]);
     const ofDeposit =
       refund.kind === PaymentKind.PREPAY &&
       String(refund.receiptPaymentId ?? refund.paymentId) ===
         String(refund.paymentId);
     if (ofDeposit || !refund.items?.length) {
       return {
-        ...depositReceipt(refund, refund.orderId, true),
+        refund: true,
+        lines: [
+          {
+            name: ofDeposit
+              ? depositLabel(refund.orderId)
+              : `Возврат по заказу ${orderNumber(refund.orderId)}`,
+            quantity: 1,
+            priceTiyns: refundTotal(refund),
+          },
+        ],
+        modifiers: [],
         ...sums,
       };
     }
@@ -636,7 +657,7 @@ export class FiscalService
     });
     const elsewhere =
       refund.items.reduce((sum, r) => sum + r.amountTiyns, 0) -
-      refund.amountTiyns;
+      refundTotal(refund);
     return {
       refund: true,
       lines,
@@ -731,7 +752,11 @@ export class FiscalService
     ) => ({
       id: String(doc._id),
       type,
-      amountTiyns: doc.amountTiyns,
+      amountTiyns: isRefund(doc)
+        ? refundTotal(doc)
+        : doc.receiptBasis
+          ? tenderTotal(doc.receiptBasis)
+          : doc.amountTiyns,
       status: doc.fiscalStatus,
       number: doc.fiscalReceiptNo ?? null,
       createdAt: createdAt(doc),
@@ -833,6 +858,10 @@ export class FiscalService
               'ФИСКАЛДЫ ЧЕК ЕМЕС / НЕ ФИСКАЛЬНЫЙ ЧЕК',
               'Сынақ режимі / Тестовый режим',
             ]),
+      depositTiyns:
+        isRefund(doc) || !doc.receiptBasis
+          ? 0
+          : tenderTotal(doc.receiptBasis) - doc.amountTiyns,
       receivedCashTiyns: isRefund(doc) ? null : doc.receivedCashTiyns,
       changeTiyns: isRefund(doc) ? 0 : doc.changeTiyns,
       printedAt: localTime(createdAt(doc), safeTimeZone(restaurant?.timezone)),
@@ -956,27 +985,12 @@ function createdAt(doc: unknown): Date {
 }
 
 /** A deposit has no dishes yet, so its receipt has the one line. */
-function depositReceipt(
-  doc: PaymentDocument | RefundDocument,
-  orderId: Types.ObjectId,
-  refund: boolean,
-): Receipt {
-  const settled = refund && doc.kind === PaymentKind.SALE;
-  return {
-    refund,
-    lines: [
-      {
-        name: settled
-          ? `Возврат по заказу ${orderNumber(orderId)}`
-          : `Алдын ала төлем / Предоплата по заказу ${orderNumber(orderId)}`,
-        quantity: 1,
-        priceTiyns: doc.amountTiyns,
-      },
-    ],
-    modifiers: [],
-    ...tenderSums([doc]),
-  };
-}
+const depositLabel = (orderId: Types.ObjectId): string =>
+  `Алдын ала төлем / Предоплата по заказу ${orderNumber(orderId)}`;
+
+/** What the refund receipt is for: this row, or all the rows sharing it. */
+const refundTotal = (refund: RefundDocument): number =>
+  refund.receiptBasis ? tenderTotal(refund.receiptBasis) : refund.amountTiyns;
 
 /** Run a call and accept an answer that means "already done". */
 async function ignoring<T>(

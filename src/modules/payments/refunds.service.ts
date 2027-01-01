@@ -33,6 +33,7 @@ import {
 import { DrawerService } from './drawer.service';
 import { FiscalService } from './fiscal.service';
 import {
+  FISCAL_STATUS,
   Payment,
   PaymentDocument,
   Refund,
@@ -143,18 +144,25 @@ export class RefundsService {
     const sale = await this.paymentModel
       .findOne({ orderId: order._id, kind: PaymentKind.SALE })
       .exec();
+    // A deposit without a receipt of its own was printed on the final one, so
+    // that is the receipt being reversed: once, for all the money on it.
+    const receiptOf = (payment: PaymentDocument) =>
+      payment.kind === PaymentKind.PREPAY &&
+      sale &&
+      !this.fiscal.hasOwnReceipt(payment)
+        ? sale
+        : payment;
     const refunds: RefundDocument[] = [];
+    const reversed = new Set<string>();
     order.moneyPending = true;
     await order.save();
     for (const { payment, take } of plan) {
-      // A deposit without a receipt of its own was printed on the final one, so
-      // that is the receipt being reversed.
-      const receiptOf =
-        payment.kind === PaymentKind.PREPAY &&
-        sale &&
-        !this.fiscal.hasOwnReceipt(payment)
-          ? sale
-          : payment;
+      const original = receiptOf(payment);
+      const together = plan.filter((p) =>
+        receiptOf(p.payment)._id.equals(original._id),
+      );
+      const first = !reversed.has(String(original._id));
+      reversed.add(String(original._id));
       const splits = TENDERS.filter((m) => take[m] > 0).map((m) => ({
         method: m,
         amountTiyns: take[m],
@@ -171,12 +179,22 @@ export class RefundsService {
         method: splits.length > 1 ? PaymentMethod.SPLIT : splits[0].method,
         splits,
         amountTiyns: amount,
-        receiptPaymentId: receiptOf._id,
+        receiptPaymentId: original._id,
+        receiptBasis:
+          first && together.length > 1
+            ? {
+                cashTiyns: sumBy(together, PaymentMethod.CASH),
+                cardTiyns: sumBy(together, PaymentMethod.CARD),
+                qrTiyns: sumBy(together, PaymentMethod.QR),
+              }
+            : null,
         // The dishes are listed once, on the first document.
         items: refunds.length ? [] : lines,
         reason: dto.reason.trim(),
         createdBy: toObjectId(user.userId),
-        fiscalStatus: this.fiscal.refundStatusFor(receiptOf),
+        fiscalStatus: first
+          ? this.fiscal.refundStatusFor(original)
+          : FISCAL_STATUS.NONE,
       });
       payment.refundedTiyns = (payment.refundedTiyns || 0) + amount;
       payment.isRefunded = payment.refundedTiyns >= payment.amountTiyns;
@@ -384,4 +402,11 @@ export class RefundsService {
 
 function sumOf(take: Record<Tender, number>): number {
   return TENDERS.reduce((sum, m) => sum + take[m], 0);
+}
+
+function sumBy(
+  rows: Array<{ take: Record<Tender, number> }>,
+  method: Tender,
+): number {
+  return rows.reduce((sum, r) => sum + r.take[method], 0);
 }

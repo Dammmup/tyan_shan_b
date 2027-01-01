@@ -193,6 +193,23 @@ async function vat(db: Connection): Promise<string> {
   return `НДС 12% заменён на ${DEFAULT_VAT_PERCENT}%: ${res.modifiedCount}`;
 }
 
+/**
+ * The cafe is not registered for VAT and gives no receipt for a deposit. Both
+ * stay in the settings and can be switched on again.
+ */
+async function receiptRules(db: Connection): Promise<string> {
+  const res = await db.collection('restaurants').updateMany(
+    { fiscal: { $type: 'object' } },
+    {
+      $set: {
+        'fiscal.vatEnabled': false,
+        'fiscal.prepaymentReceipt': 'WITH_FINAL',
+      },
+    },
+  );
+  return `без НДС и без чека на предоплату: ${res.modifiedCount}`;
+}
+
 // --- people ----------------------------------------------------------------
 
 /** PINs are kept only as hashes; a PIN shared by two people let neither in. */
@@ -277,6 +294,7 @@ export const MIGRATIONS: Migration[] = [
   { id: '006-pins', title: 'PIN сотрудников', run: pins },
   { id: '007-roles', title: 'Права ролей', run: roles },
   { id: '008-stop-reasons', title: 'Стоп-лист', run: stopReasons },
+  { id: '009-receipt-rules', title: 'Правила чеков', run: receiptRules },
 ];
 
 /** Apply what has not been applied yet, in order. Returns one line for each. */

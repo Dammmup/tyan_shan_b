@@ -18,6 +18,7 @@ describe('receipts and the fiscal shift', () => {
     await register?.stop();
   });
 
+  /** VAT is on here to check its arithmetic; the cafe itself works without. */
   const configure = (extra: Record<string, unknown> = {}) =>
     cafe.set('restaurants', cafe.ids.restaurant, {
       fiscal: {
@@ -258,7 +259,8 @@ describe('receipts and the fiscal shift', () => {
   });
 
   describe('deposits and refunds', () => {
-    it('a deposit has its receipt, and the bill’s receipt counts it in', async () => {
+    it('a deposit has its own receipt, if the owner chose so', async () => {
+      await configure({ prepaymentReceipt: 'SEPARATE' });
       const order = await cafe.seat(0);
       await cafe.add(order, 'lagman', 2);
       await cafe.deposit(order, 1000);
@@ -271,8 +273,7 @@ describe('receipts and the fiscal shift', () => {
       ]);
     });
 
-    it('or appears on the final receipt only, if the owner chose so', async () => {
-      await configure({ prepaymentReceipt: 'WITH_FINAL' });
+    it('otherwise the final receipt covers the whole bill, once', async () => {
       const order = await cafe.seat(0);
       await cafe.add(order, 'lagman', 2);
       await cafe.deposit(order, 1000);
@@ -282,6 +283,98 @@ describe('receipts and the fiscal shift', () => {
       expect(register.accepted[0].body.Payments).toEqual([
         { PaymentType: 0, Sum: 1000 },
         { PaymentType: 1, Sum: 4500 },
+      ]);
+      const slips = await cafe.find('print_jobs', {
+        'payload.type': 'fiscal',
+      });
+      expect(slips).toHaveLength(1);
+      const sent = JSON.stringify(register.accepted[0].body);
+      expect(sent).not.toMatch(/предоплат/i);
+    });
+
+    it('our own slip says how much of the total was the deposit', async () => {
+      await configure({ mode: 'mock', vatEnabled: false });
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 1000);
+      await cafe.pay(order, { cash: 4500 });
+      const slips = await cafe.find('print_jobs', { 'payload.type': 'fiscal' });
+      expect(slips).toHaveLength(1);
+      const text = slips[0].payload.lines.join('\n');
+      expect(text).toMatch(/ИТОГО: +5 500 ₸/);
+      expect(text).toMatch(/Наличные: +5 500 ₸/);
+      expect(text).toMatch(/предоплата: +1 000 ₸/);
+      expect(text).toContain('Без НДС');
+    });
+
+    it('a deposit that covers the whole bill still ends in one receipt', async () => {
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 5500);
+      expect((await cafe.pay(order, { cash: 0 })).status).toBe(201);
+      await settled();
+      expect(register.rejected).toEqual([]);
+      expect(register.accepted.map((d) => d.total)).toEqual([5500 * T]);
+    });
+
+    it('a deposit without a receipt is given back without one', async () => {
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 1000);
+      await cafe.deposit(order, 400, 'manager');
+      await cafe.ok('manager', 'POST', `/orders/${order}/cancel`);
+      await settled();
+      const refunds = await cafe.find('refunds');
+      expect(refunds.map((r) => r.fiscalStatus)).toEqual(['NONE', 'NONE']);
+      expect(register.accepted).toEqual([]);
+      expect(register.rejected).toEqual([]);
+      const slips = await cafe.find('print_jobs', {
+        'payload.type': 'fiscal',
+      });
+      expect(slips).toEqual([]);
+    });
+
+    it('the whole bill goes back on one receipt, deposit included', async () => {
+      const order = await cafe.seat(0);
+      const lagman = await cafe.add(order, 'lagman', 2);
+      await cafe.add(order, 'tea');
+      await cafe.deposit(order, 1000);
+      await cafe.pay(order, { card: 5050 });
+      const url = `/payments/orders/${order}/refund`;
+      await cafe.ok('manager', 'POST', url, {
+        reason: 'Остыл',
+        method: 'CARD',
+        items: [{ itemId: lagman, quantity: 1 }],
+      });
+      await cafe.ok('manager', 'POST', url, { reason: 'Остальное' });
+      await settled();
+      expect(register.rejected).toEqual([]);
+      expect(register.accepted.map((d) => [d.kind, d.total])).toEqual([
+        ['sale', 6050 * T],
+        ['refund', 2750 * T],
+        ['refund', 3300 * T],
+      ]);
+      expect(register.accepted[2].body.Payments).toEqual([
+        { PaymentType: 0, Sum: 1000 },
+        { PaymentType: 1, Sum: 2300 },
+      ]);
+      const closed = await cafe.closeShift(shift);
+      expect(closed.body.expectedCashTiyns).toBe(0);
+    });
+
+    it('a deposit that had its receipt is still counted in after a switch', async () => {
+      await configure({ prepaymentReceipt: 'SEPARATE' });
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman', 2);
+      await cafe.deposit(order, 1000);
+      await settled();
+      await configure();
+      await cafe.pay(order, { card: 4500 });
+      await settled();
+      expect(register.rejected).toEqual([]);
+      expect(register.accepted.map((d) => d.total)).toEqual([
+        1000 * T,
+        4500 * T,
       ]);
     });
 
@@ -305,7 +398,8 @@ describe('receipts and the fiscal shift', () => {
       ]);
     });
 
-    it('a cancelled order returns its deposit with a receipt', async () => {
+    it('a deposit that had a receipt is returned with one', async () => {
+      await configure({ prepaymentReceipt: 'SEPARATE' });
       const order = await cafe.seat(0);
       await cafe.add(order, 'lagman');
       await cafe.deposit(order, 1000);

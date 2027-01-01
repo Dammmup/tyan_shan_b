@@ -8,6 +8,7 @@ import {
   PaymentKind,
 } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
+import { roundToTenge } from '../../common/utils/money';
 import { docFilter, tenantFilter, toObjectId } from '../../common/utils/tenant';
 import {
   allocateProportionally,
@@ -770,6 +771,7 @@ export class ReportsService {
   }
 }
 
+/** In whole tenge: a figure to read, nobody pays it. */
 function average(totalTiyns = 0, count = 0): number {
-  return count ? Math.round(totalTiyns / count) : 0;
+  return count ? roundToTenge(totalTiyns / count) : 0;
 }

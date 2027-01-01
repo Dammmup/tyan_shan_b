@@ -56,7 +56,7 @@ describe('reports', () => {
     await sell(1, 'tea', 'senior');
     await sell(2, 'tea', 'senior');
     const { total } = await report('by-waiters');
-    expect(total.averageCheckTiyns).toBe(Math.round((3850 * T) / 3));
+    expect(total.averageCheckTiyns).toBe(1283 * T);
   });
 
   it('agree with the money when a deposit came in an earlier shift', async () => {

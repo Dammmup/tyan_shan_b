@@ -1,4 +1,5 @@
 import { formatTenge, tiynsToTengeDisplay } from '../../common/utils/money';
+import { PAPER_COLUMNS, spread, wrapLine } from '../../common/utils/paper';
 import type { TenderSums } from '../../common/utils/payments';
 import type { RichLine } from '../printers/print-queue.service';
 import {
@@ -122,7 +123,7 @@ export function toWebkassa(
   };
 }
 
-const RULE = '-'.repeat(32);
+const RULE = '-'.repeat(PAPER_COLUMNS);
 
 /**
  * Our own layout of a receipt, in Kazakh and Russian: the non-fiscal slip, and
@@ -140,16 +141,19 @@ export function layoutReceipt(input: {
   ticket?: Partial<WebkassaTicket>;
   /** Printed instead of «Фискальный чек» when there is no ticket. */
   notice?: string[];
+  /** Part of the total that was taken earlier as a deposit. */
+  depositTiyns?: number;
   receivedCashTiyns?: number | null;
   changeTiyns?: number;
   printedAt: string;
 }): RichLine[] {
   const { receipt, vat, ticket: t } = input;
   const out: RichLine[] = [];
-  const text = (value: string, bold = false) =>
-    out.push({ kind: 'text', value, bold });
+  const print = (lines: string[], bold = false) =>
+    lines.forEach((value) => out.push({ kind: 'text', value, bold }));
+  const text = (value: string, bold = false) => print(wrapLine(value), bold);
   const row = (label: string, amountTiyns: number, bold = false) =>
-    text(`${label}: ${formatTenge(amountTiyns)}`, bold);
+    print(spread(`${label}:`, formatTenge(amountTiyns)), bold);
 
   text(t?.taxPayerName || input.cafeName, true);
   if (t?.taxPayerBin) text(`ЖСН/БСН / ИИН/БИН: ${t.taxPayerBin}`);
@@ -163,25 +167,24 @@ export function layoutReceipt(input: {
   );
   if (t?.shiftNumber) text(`Ауысым / Смена: ${t.shiftNumber}`);
   text(`Тапсырыс / Заказ: ${input.orderNumber}`);
-  if (input.tableName) text(`Үстел / Стол: ${input.tableName}`);
+  if (input.tableName) {
+    text(`Үстел / Стол: ${input.tableName.replace(/^стол\s+/i, '')}`);
+  }
   if (input.cashierName) text(`Кассир: ${input.cashierName}`);
   text(RULE);
 
   receipt.lines.forEach((l, i) => {
     text(`${i + 1}. ${l.name}`);
     text(`   ${l.quantity} дана/шт × ${formatTenge(l.priceTiyns)}`);
-    if (l.discountTiyns) {
-      text(`   Жеңілдік/Скидка: −${formatTenge(l.discountTiyns)}`);
-    }
-    if (l.markupTiyns) {
-      text(`   Қызмет көрсету/Обслуживание: ${formatTenge(l.markupTiyns)}`);
-    }
-    text(`   Құны/Стоимость: ${formatTenge(lineTotal(l))}`);
+    if (l.discountTiyns) row('   Жеңілдік/Скидка', -l.discountTiyns);
+    if (l.markupTiyns) row('   Қызмет көрсету/Обслуживание', l.markupTiyns);
+    row('   Құны/Стоимость', lineTotal(l));
   });
   text(RULE);
   for (const m of receipt.modifiers) {
-    text(
-      `${m.textKz} / ${m.text}: ${m.kind === 'discount' ? '−' : ''}${formatTenge(m.amountTiyns)}`,
+    row(
+      `${m.textKz} / ${m.text}`,
+      m.kind === 'discount' ? -m.amountTiyns : m.amountTiyns,
     );
   }
   row('БАРЛЫҒЫ / ИТОГО', receiptTotal(receipt), true);
@@ -189,6 +192,9 @@ export function layoutReceipt(input: {
   if (receipt.cardTiyns) row('Банк картасы / Карта', receipt.cardTiyns);
   if (receipt.qrTiyns) {
     row('Мобильді төлем / Мобильный платёж', receipt.qrTiyns);
+  }
+  if (input.depositTiyns) {
+    row('Оның ішінде алдын ала / В том числе предоплата', input.depositTiyns);
   }
   if (input.receivedCashTiyns)
     row('Алынды / Получено', input.receivedCashTiyns);
@@ -200,7 +206,7 @@ export function layoutReceipt(input: {
   }
   text(RULE);
 
-  text(`Уақыты / Время: ${t?.dateTime ?? input.printedAt}`);
+  print(spread('Уақыты / Время:', t?.dateTime ?? input.printedAt));
   if (t?.checkNumber) text(`ФБ / ФП: ${t.checkNumber}`);
   if (t?.registrationNumber) text(`КТН / РНМ: ${t.registrationNumber}`);
   if (t?.uniqueNumber) text(`КЗН / ЗНМ: ${t.uniqueNumber}`);
