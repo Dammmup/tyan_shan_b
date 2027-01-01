@@ -68,7 +68,7 @@ function Add-Data([string]$Node, [string]$App) {
     switch (Read-Host 'Номер') {
         '1' {
             if ((Invoke-Tool $Node $App 'import-atlas.js') -ne 0) {
-                Write-Attention 'Данные не перенесены. Повторите в «Тянь-Шань управление», пункт 6'
+                Write-Attention 'Перенос не завершён. Повторите в «Тянь-Шань управление», пункт 6'
             }
         }
         '2' {
