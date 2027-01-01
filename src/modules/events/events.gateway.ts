@@ -190,6 +190,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     this.emitToAgent(String(job.restaurantId), 'PRINT_JOB', {
       jobId: String(job._id),
+      // Grows when a person asks for the slip once more: the same pair of
+      // values is a repeat to skip, a new attempt is meant to be printed.
+      attempt: job.attempts,
       ...agent,
     });
   }

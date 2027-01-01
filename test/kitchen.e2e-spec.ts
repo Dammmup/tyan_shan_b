@@ -328,6 +328,29 @@ describe('kitchen, printing and stock', () => {
       expect(status.online).toBe(false);
     });
 
+    it('can tell a wanted reprint from a job sent twice', async () => {
+      const agent = await cafe.socket({ agentKey: await cafe.agentKey() });
+      const heard = cafe.listen(agent);
+      await eventually(
+        () => cafe.ok('waiter', 'GET', '/printers/status'),
+        (s) => s.online,
+      );
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman');
+      await cafe.send(order);
+      const [first] = await eventually(
+        () => Promise.resolve(heard.of('PRINT_JOB')),
+        (j) => j.length > 0,
+      );
+      const { jobId, attempt } = first.payload;
+      await cafe.ok('manager', 'POST', `/printers/print-jobs/${jobId}/retry`);
+      const [, again] = await eventually(
+        () => Promise.resolve(heard.of('PRINT_JOB')),
+        (j) => j.length > 1,
+      );
+      expect(again.payload).toMatchObject({ jobId, attempt: attempt + 1 });
+    });
+
     it('hears nothing but its own jobs', async () => {
       const agent = await cafe.socket({ agentKey: await cafe.agentKey() });
       const heard = cafe.listen(agent);
