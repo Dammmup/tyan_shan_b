@@ -6,15 +6,28 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
-      - run: npx jest src/common/utils/money.spec.ts src/modules/payments/webkassa.client.spec.ts --passWithNoTests
+      - run: npm test
+      # Starts the whole server on a throwaway database.
+      - run: npm run test:e2e
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+      - run: npm audit --omit=dev --audit-level=high

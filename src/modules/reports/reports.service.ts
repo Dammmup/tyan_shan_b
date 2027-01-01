@@ -626,7 +626,7 @@ export class ReportsService {
 
     // A line voided after it went to the kitchen is the one worth looking at.
     const afterSend = (status?: string | null) =>
-      Boolean(status && status !== OrderItemStatus.NEW);
+      Boolean(status && (status as OrderItemStatus) !== OrderItemStatus.NEW);
 
     const byUser = new Map<
       string,
