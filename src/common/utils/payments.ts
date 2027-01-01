@@ -29,7 +29,7 @@ export function totalsByMethod(
   };
 
   for (const p of payments) {
-    if (p.method === PaymentMethod.SPLIT) {
+    if ((p.method as PaymentMethod) === PaymentMethod.SPLIT) {
       const parts = p.splits ?? [];
       // A split check is one guest transaction: count it against the part that
       // carried the larger amount, so counts still sum to the number of checks.
