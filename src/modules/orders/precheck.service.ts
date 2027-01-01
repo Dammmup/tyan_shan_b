@@ -5,6 +5,7 @@ import { OrderItemStatus, ProductionCenter } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { roleRank } from '../../common/role-permissions';
 import { formatTenge } from '../../common/utils/money';
+import { PAPER_COLUMNS, spread } from '../../common/utils/paper';
 import { dishLabel } from '../../common/utils/ticket';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
@@ -88,27 +89,21 @@ export class PrecheckService {
     const { servicePercent } = await this.bill.rulesFor(order);
     const heading = await this.tickets.heading(order, user);
     const prepaid = order.prepaidTiyns || 0;
+    const row = (label: string, amountTiyns: number) =>
+      spread(label, formatTenge(amountTiyns));
     const lines = [
-      ...items.map(
-        (i) =>
-          `${i.quantity}× ${dishLabel(i)}  ${formatTenge(i.lineTotalTiyns)}`,
+      ...items.flatMap((i) =>
+        row(`${i.quantity}× ${dishLabel(i)}`, i.lineTotalTiyns),
       ),
-      '--------------------------------',
-      `Сумма: ${formatTenge(order.subtotalTiyns)}`,
-      ...(order.discountTiyns > 0
-        ? [`Скидка: −${formatTenge(order.discountTiyns)}`]
-        : []),
+      '-'.repeat(PAPER_COLUMNS),
+      ...row('Сумма:', order.subtotalTiyns),
+      ...(order.discountTiyns > 0 ? row('Скидка:', -order.discountTiyns) : []),
       ...(order.serviceChargeTiyns > 0
-        ? [
-            `Обслуживание ${servicePercent}%: ${formatTenge(order.serviceChargeTiyns)}`,
-          ]
+        ? row(`Обслуживание ${servicePercent}%:`, order.serviceChargeTiyns)
         : []),
-      `Итого: ${formatTenge(order.totalTiyns)}`,
+      ...row('Итого:', order.totalTiyns),
       ...(prepaid > 0
-        ? [
-            `Предоплата: −${formatTenge(prepaid)}`,
-            `К оплате: ${formatTenge(dueTiyns)}`,
-          ]
+        ? [...row('Предоплата:', -prepaid), ...row('К оплате:', dueTiyns)]
         : []),
       'Не является фискальным чеком',
     ];

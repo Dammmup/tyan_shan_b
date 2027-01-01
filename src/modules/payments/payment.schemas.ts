@@ -241,6 +241,13 @@ export class Refund extends FiscalFields {
   @Prop({ required: true, min: 0 })
   amountTiyns!: number;
 
+  /**
+   * Money on the refund receipt when several rows share it: a deposit without
+   * a receipt of its own goes back together with the rest of the bill.
+   */
+  @Prop({ type: Object, default: null })
+  receiptBasis!: TenderSums | null;
+
   /** Which dishes; empty when the whole bill was returned. */
   @Prop({ type: [RefundedItemSchema], default: [] })
   items!: RefundedItem[];

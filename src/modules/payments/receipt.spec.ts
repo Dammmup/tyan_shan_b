@@ -90,7 +90,6 @@ describe('receipt', () => {
     const text = lines.map((l) => l.value).join('\n');
     for (const part of [
       'ФИСКАЛЬНЫЙ ЧЕК',
-      'БАРЛЫҒЫ / ИТОГО: 5 445 ₸',
       'НДС 16%',
       'ФП: 987654',
       'РНМ: RNM',
@@ -99,6 +98,9 @@ describe('receipt', () => {
     ]) {
       expect(text).toContain(part);
     }
+    expect(text).toMatch(/БАРЛЫҒЫ \/ ИТОГО: +5 445 ₸/);
     expect(lines.at(-1)).toMatchObject({ kind: 'qr' });
+    const wide = lines.filter((l) => l.kind === 'text' && l.value.length > 32);
+    expect(wide).toEqual([]);
   });
 });

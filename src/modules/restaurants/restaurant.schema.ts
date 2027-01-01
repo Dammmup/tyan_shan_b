@@ -41,13 +41,13 @@ export class FiscalConfig {
   taxPercent!: number;
 
   /**
+   * WITH_FINAL — no receipt for a deposit, the final one covers the whole bill
    * SEPARATE   — a deposit gets its own receipt the moment it is taken
-   * WITH_FINAL — the deposit appears only on the final receipt
    */
   @Prop({
     type: String,
     enum: PREPAYMENT_RECEIPT_MODES,
-    default: 'SEPARATE',
+    default: 'WITH_FINAL',
   })
   prepaymentReceipt!: PrepaymentReceiptMode;
 
