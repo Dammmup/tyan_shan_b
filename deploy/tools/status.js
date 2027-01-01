@@ -41,7 +41,14 @@ async function checkDatabase() {
     else ui.ok(`Все талоны напечатаны, printer-agent подключался: ${ui.when(agent?.lastSeenAt)}`);
 
     const demo = await demoAccounts(models);
-    if (demo.length) bad(`Входы с опубликованными паролями: ${demo.map((d) => d.email).join(', ')}`, 'Закройте их в «Управлении», пункт «Пароли из демо-данных»');
+    const open = demo.filter((d) => d.password);
+    if (open.length) {
+      bad(`Входы с опубликованными паролями: ${open.map((d) => d.email).join(', ')}`, 'Закройте их в «Управлении», пункт «Пароли»');
+    }
+    const pins = demo.filter((d) => d.pin);
+    if (pins.length) {
+      attention(`PIN из демо-данных: ${pins.map((d) => `${d.name} (${d.pin})`).join(', ')}`, 'Смените их в разделе «Сотрудники»');
+    }
   });
 }
 

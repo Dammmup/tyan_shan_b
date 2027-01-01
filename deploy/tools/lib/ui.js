@@ -108,6 +108,7 @@ function when(value) {
   const d = new Date(value);
   return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
-const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+const megabytes = (bytes) =>
+  bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
 
 module.exports = { ask, bold, confirm, fail, green, main, megabytes, ok, red, say, two, warn, when, yellow };

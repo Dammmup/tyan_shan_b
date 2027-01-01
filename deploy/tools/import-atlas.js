@@ -98,7 +98,10 @@ ui.main(async () => {
     const sales = await localSales();
     if (sales) {
       ui.warn(`На этом компьютере уже есть свои заказы и оплаты: ${sales}. Перенос их сотрёт.`);
-      if ((await ui.ask(`Чтобы продолжить, напишите ${PHRASE}:`)) !== PHRASE) return 0;
+      if ((await ui.ask(`Чтобы продолжить, напишите ${PHRASE}:`)) !== PHRASE) {
+        ui.say('Перенос отменён, ничего не изменилось.');
+        return 0;
+      }
     } else if (!(await ui.confirm('Перенести эти данные на компьютер?'))) {
       return 0;
     }

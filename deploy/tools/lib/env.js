@@ -16,7 +16,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 
-const IS_WIN = process.platform === 'win32';
 const APP_DIR = path.resolve(__dirname, '..', '..');
 const ROOT = path.resolve(process.env.TS_ROOT || path.join(APP_DIR, '..', '..'));
 
@@ -135,12 +134,13 @@ function loadMongo() {
 /** mongod / mongodump / mongorestore: named in settings.json by the installer. */
 function bin(name) {
   const dirs = [settings().toolsBin, settings().mongoBin].filter(Boolean);
-  const file = IS_WIN ? `${name}.exe` : name;
   for (const dir of dirs) {
-    const full = path.join(path.isAbsolute(dir) ? dir : at(dir), file);
-    if (fs.existsSync(full)) return full;
+    for (const file of [`${name}.exe`, name]) {
+      const full = path.join(path.isAbsolute(dir) ? dir : at(dir), file);
+      if (fs.existsSync(full)) return full;
+    }
   }
-  throw new Error(`Не найдена программа ${file}`);
+  throw new Error(`Не найдена программа ${name}`);
 }
 
 const currentVersion = () => readJson(PATHS.current);
@@ -150,7 +150,6 @@ module.exports = {
   CHECK_DB,
   CLOUD_DB,
   DB_NAME,
-  IS_WIN,
   PATHS,
   REPLICA_SET,
   ROOT,

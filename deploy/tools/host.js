@@ -181,7 +181,7 @@ async function superviseServer() {
   if (!agent.running) agent.start();
 }
 
-/** A server that does not answer for a minute is stuck: start it again. */
+/** A server that has not answered for about 40 seconds is stuck: start it again. */
 async function watchServer() {
   if (!server.running || Date.now() - server.startedAt < 90_000) return;
   if (await health(env.settings().port)) {
@@ -189,8 +189,8 @@ async function watchServer() {
     return;
   }
   misses += 1;
-  if (misses >= 6) {
-    log('сервер не отвечает минуту, перезапускаю');
+  if (misses >= 4) {
+    log('сервер не отвечает, перезапускаю');
     misses = 0;
     server.stop();
   }
@@ -289,7 +289,7 @@ function every(ms, step) {
 
 log(`старт, версия ${ownVersion}, Node.js ${process.version}`);
 every(1000, superviseServer);
-every(10_000, watchServer);
+every(5000, watchServer);
 every(MINUTE, scheduleBackups);
 every(MINUTE, writeHealth);
 every(6 * HOUR, pruneLogs);

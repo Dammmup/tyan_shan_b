@@ -11,7 +11,6 @@ const path = require('node:path');
 const ROOT = process.env.TS_ROOT || __dirname;
 const log = (text) => {
   const line = `${new Date().toISOString()} ${text}\n`;
-  process.stdout.write(line);
   try {
     fs.mkdirSync(path.join(ROOT, 'logs'), { recursive: true });
     fs.appendFileSync(path.join(ROOT, 'logs', 'launcher.log'), line);

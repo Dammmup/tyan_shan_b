@@ -1,0 +1,32 @@
+{
+  "node": {
+    "title": "Node.js",
+    "version": "26.15.1",
+    "size": "около 40 МБ",
+    "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip",
+    "sha256": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
+    "publisher": null
+  },
+  "mongodb": {
+    "title": "MongoDB Community",
+    "version": "8.0.40",
+    "size": "около 700 МБ",
+    "url": "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.40-signed.msi",
+    "sha256": "0c6ce2da319506974b2615b44cbfed745ee317b4041a41c69d82beabab393c29",
+    "publisher": "MongoDB, Inc."
+  },
+  "tools": {
+    "title": "MongoDB Database Tools",
+    "version": "100.20.1",
+    "size": "около 60 МБ",
+    "url": "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-windows-x86_64-100.20.1.msi",
+    "sha256": null,
+    "publisher": "MongoDB, Inc."
+  },
+  "vcredist": {
+    "title": "Microsoft Visual C++ 14",
+    "minimum": "14.31",
+    "url": "https://aka.ms/vc14/vc_redist.x64.exe",
+    "publisher": "Microsoft Corporation"
+  }
+}

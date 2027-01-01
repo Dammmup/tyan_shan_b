@@ -1,0 +1,4 @@
+# Windows PowerShell 5.1 needs the BOM, cmd.exe needs CRLF: keep the bytes as they are.
+*.ps1 -text
+*.cmd -text
+*.txt -text
