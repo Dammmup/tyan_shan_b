@@ -1,0 +1,15 @@
+[
+  {
+    "id": "sync-roles",
+    "about": "Права системных ролей",
+    "script": "sync-roles.js",
+    "args": [],
+    "rerunWhenChanged": ["common/role-permissions.js", "common/enums/index.js"]
+  },
+  {
+    "id": "migrate-prepaid-to-payments",
+    "about": "Старые предоплаты становятся платежами",
+    "script": "migrate-prepaid-to-payments.js",
+    "args": ["--apply"]
+  }
+]

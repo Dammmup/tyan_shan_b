@@ -1,0 +1,17 @@
+'use strict';
+/** Put an archive in place of the working database. The server must be stopped. */
+const env = require('./env');
+const { collections, restore, withClient } = require('./mongo');
+
+async function isEmpty() {
+  return withClient(env.appUri(), async (c) => (await collections(c.db(env.DB_NAME))).length === 0);
+}
+
+async function replaceData(file, fromDb = env.DB_NAME) {
+  const uri = env.adminUri();
+  // Dropped as a whole: collections missing from the archive must not survive.
+  await withClient(uri, (c) => c.db(env.DB_NAME).dropDatabase());
+  await restore(uri, file, fromDb, env.DB_NAME);
+}
+
+module.exports = { isEmpty, replaceData };

@@ -1,20 +1,22 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { preferPublicDns } from './common/utils/mongo-dns';
 import { AppModule } from './app.module';
+import { helmetOptions, setupLocalMode } from './local/local-mode';
 
 async function bootstrap() {
   // Before Nest boots Mongoose (mongodb+srv SRV lookup)
   preferPublicDns();
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
   app.setGlobalPrefix('api/v1');
-  app.use(helmet());
+  app.use(helmet(helmetOptions()));
   app.enableCors({
     origin: config.get<string>('CORS_ORIGIN', 'http://localhost:5173'),
     credentials: true,
@@ -36,6 +38,9 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('docs', app, document);
+
+  // Cafe computer: this process also serves the built site (no-op in the cloud)
+  setupLocalMode(app);
 
   // Render/Railway inject PORT; bind 0.0.0.0 so the platform health check sees an open port
   const port = Number(process.env.PORT ?? config.get('PORT') ?? 3000);
