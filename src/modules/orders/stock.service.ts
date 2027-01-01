@@ -10,6 +10,7 @@ import {
   ProductRecipe,
   ProductRecipeDocument,
 } from '../menu/menu.schemas';
+import { EventsGateway } from '../events/events.gateway';
 import { OrderItem, OrderItemDocument } from './order.schemas';
 
 /**
@@ -31,6 +32,7 @@ export class StockService {
     private readonly ingredientModel: Model<IngredientDocument>,
     @InjectModel(ProductRecipe.name)
     private readonly recipeModel: Model<ProductRecipeDocument>,
+    private readonly events: EventsGateway,
   ) {}
 
   /** The dish goes to the kitchen. Safe to call twice for the same line. */
@@ -73,7 +75,7 @@ export class StockService {
       .exec();
     // Ran out: take the dish off sale. Back in stock: return it, unless a
     // person stopped it.
-    await this.productModel
+    const ranOut = await this.productModel
       .updateOne(
         {
           _id: item.productId,
@@ -89,7 +91,7 @@ export class StockService {
         },
       )
       .exec();
-    await this.productModel
+    const returned = await this.productModel
       .updateOne(
         {
           _id: item.productId,
@@ -106,6 +108,13 @@ export class StockService {
         },
       )
       .exec();
+    if (ranOut.modifiedCount || returned.modifiedCount) {
+      // Another waiter may be about to sell it right now.
+      this.events.emitToRestaurant(String(item.restaurantId), 'MENU_CHANGED', {
+        entityType: 'Product',
+        entityId: String(item.productId),
+      });
+    }
 
     const recipe = await this.recipeModel
       .findOne({ productId: item.productId })

@@ -217,6 +217,29 @@ describe('kitchen, printing and stock', () => {
       expect((await product(cafe.ids.lagman)).availability).toBe('STOPPED');
     });
 
+    it('tells every screen that a dish has run out', async () => {
+      await cafe.set('products', cafe.ids.lagman, {
+        trackStock: true,
+        stockQty: 1,
+      });
+      const order = await cafe.seat(0);
+      await cafe.add(order, 'lagman');
+      const heard = cafe.listen(await cafe.socket({ who: 'waiter' }));
+      await eventually(
+        () => Promise.resolve(heard.of('SESSION_READY').length),
+        (n) => n > 0,
+      );
+      await cafe.send(order);
+      const [news] = await eventually(
+        () => Promise.resolve(heard.of('MENU_CHANGED')),
+        (events) => events.length > 0,
+      );
+      expect(news.payload).toMatchObject({
+        entityId: String(cafe.ids.lagman),
+      });
+      expect((await product(cafe.ids.lagman)).availability).toBe('STOPPED');
+    });
+
     it('counts two deliveries entered at once', async () => {
       const id = String(cafe.ids.tea);
       await Promise.all(

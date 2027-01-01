@@ -77,6 +77,11 @@ export class MenuService {
     entity: { type: string; id: Types.ObjectId; name?: string },
     meta: Record<string, unknown> = {},
   ) {
+    // Screens in the hall follow names, prices and the stop list by themselves.
+    this.events.emitToRestaurant(String(restaurantId), 'MENU_CHANGED', {
+      entityType: entity.type,
+      entityId: String(entity.id),
+    });
     return this.audit.log({
       organizationId: user.organizationId,
       restaurantId,
@@ -341,7 +346,6 @@ export class MenuService {
       stockQty: doc.stockQty,
       reason: dto.reason,
     });
-    this.announce(doc);
     return doc;
   }
 
@@ -371,17 +375,7 @@ export class MenuService {
       product(doc),
       { availability: dto.availability },
     );
-    this.announce(doc);
     return doc;
-  }
-
-  /** Waiters' menus follow the stop list without a reload. */
-  private announce(doc: ProductDocument) {
-    this.events.emitToRestaurant(String(doc.restaurantId), 'MENU_CHANGED', {
-      productId: String(doc._id),
-      availability: doc.availability,
-      stockQty: doc.stockQty,
-    });
   }
 
   async createPrice(user: JwtPayload, dto: CreatePriceDto) {

@@ -40,25 +40,32 @@ export class RolesService {
   }
 
   /** System names carry rights of their own, so a custom role may not use one. */
-  private customName(raw: string): string {
-    const name = raw.trim().toUpperCase();
+  private async customName(
+    user: JwtPayload,
+    raw: string,
+    own?: RoleDocument,
+  ): Promise<string> {
+    const name = raw.trim();
     if (!name) throw new BadRequestException('Введите название роли');
-    if (SYSTEM_ROLE_NAMES.includes(name)) {
+    if (SYSTEM_ROLE_NAMES.includes(name.toUpperCase())) {
       throw new BadRequestException(`Название ${name} занято системной ролью`);
     }
+    const others = await this.roleModel
+      .find({ organizationId: toObjectId(user.organizationId) })
+      .select('name')
+      .exec();
+    const taken = others.some(
+      (r) =>
+        String(r._id) !== String(own?._id) &&
+        r.name.toUpperCase() === name.toUpperCase(),
+    );
+    if (taken) throw new BadRequestException('Такая роль уже есть');
     return name;
   }
 
   async create(user: JwtPayload, dto: CreateRoleDto) {
-    const name = this.customName(dto.name);
+    const name = await this.customName(user, dto.name);
     this.assertPermissions(user, dto.permissions);
-    const exists = await this.roleModel
-      .findOne({
-        organizationId: toObjectId(user.organizationId),
-        name,
-      })
-      .exec();
-    if (exists) throw new BadRequestException('Такая роль уже есть');
     const doc = await this.roleModel.create({
       name,
       permissions: dto.permissions,
@@ -106,11 +113,11 @@ export class RolesService {
       throw new ForbiddenException('Эту роль может менять только старший');
     }
     const before = { name: doc.name, permissions: doc.permissions };
-    if (dto.name && dto.name.trim().toUpperCase() !== doc.name) {
+    if (dto.name && dto.name.trim() !== doc.name) {
       if (doc.isSystem) {
         throw new BadRequestException('Системную роль нельзя переименовать');
       }
-      doc.name = this.customName(dto.name);
+      doc.name = await this.customName(user, dto.name, doc);
     }
     if (dto.permissions) {
       this.assertPermissions(user, dto.permissions);
