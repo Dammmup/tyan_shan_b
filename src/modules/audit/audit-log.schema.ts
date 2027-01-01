@@ -5,7 +5,12 @@ export type AuditLogDocument = HydratedDocument<AuditLog>;
 
 @Schema({ timestamps: true, collection: 'audit_logs' })
 export class AuditLog {
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'Restaurant', default: null, index: true })

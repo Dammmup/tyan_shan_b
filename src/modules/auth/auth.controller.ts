@@ -41,7 +41,10 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Post('change-password')
-  changePassword(@CurrentUser() user: JwtPayload, @Body() dto: ChangePasswordDto) {
+  changePassword(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ChangePasswordDto,
+  ) {
     return this.authService.changePassword(user.userId, dto);
   }
 }

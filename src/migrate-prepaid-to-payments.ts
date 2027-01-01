@@ -76,7 +76,8 @@ async function migrate() {
 
     const amountTiyns = Math.trunc(order.get('prepaidTiyns') as number);
     const method =
-      (order.get('prepaidMethod') as PaymentMethod | null) ?? PaymentMethod.CASH;
+      (order.get('prepaidMethod') as PaymentMethod | null) ??
+      PaymentMethod.CASH;
     const short = String(order._id).slice(-6);
 
     // The old cash operations referenced the order by its short id in `reason`.

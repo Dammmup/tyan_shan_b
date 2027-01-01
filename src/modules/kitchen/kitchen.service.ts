@@ -5,10 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import {
-  KitchenStatus,
-  OrderItemStatus,
-} from '../../common/enums';
+import { KitchenStatus, OrderItemStatus } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { tenantFilter, toObjectId } from '../../common/utils/tenant';
 import { EventsGateway } from '../events/events.gateway';
@@ -32,7 +29,11 @@ export class KitchenService {
     const tenant = tenantFilter(user, restaurantId);
     const q: Record<string, unknown> = { ...tenant };
     if (status) q.status = status;
-    const rows = await this.kitchenModel.find(q).sort({ createdAt: 1 }).limit(200).exec();
+    const rows = await this.kitchenModel
+      .find(q)
+      .sort({ createdAt: 1 })
+      .limit(200)
+      .exec();
     const tableIds = [...new Set(rows.map((r) => String(r.tableId)))];
     const tables = await this.tableModel
       .find({ _id: { $in: tableIds.map((id) => toObjectId(id)) } })
@@ -41,7 +42,9 @@ export class KitchenService {
     const tableNameById = new Map(tables.map((t) => [String(t._id), t.name]));
     const result = [];
     for (const row of rows) {
-      const items = await this.itemModel.find({ _id: { $in: row.itemIds } }).exec();
+      const items = await this.itemModel
+        .find({ _id: { $in: row.itemIds } })
+        .exec();
       const obj = row.toObject() as unknown as Record<string, unknown>;
       result.push({
         ...obj,
@@ -77,14 +80,19 @@ export class KitchenService {
 
     const allowed: Record<KitchenStatus, KitchenStatus[]> = {
       [KitchenStatus.NEW]: [KitchenStatus.ACCEPTED, KitchenStatus.CANCELLED],
-      [KitchenStatus.ACCEPTED]: [KitchenStatus.COOKING, KitchenStatus.CANCELLED],
+      [KitchenStatus.ACCEPTED]: [
+        KitchenStatus.COOKING,
+        KitchenStatus.CANCELLED,
+      ],
       [KitchenStatus.COOKING]: [KitchenStatus.READY, KitchenStatus.CANCELLED],
       [KitchenStatus.READY]: [KitchenStatus.SERVED],
       [KitchenStatus.SERVED]: [],
       [KitchenStatus.CANCELLED]: [],
     };
     if (!allowed[doc.status].includes(next)) {
-      throw new BadRequestException(`Cannot transition ${doc.status} -> ${next}`);
+      throw new BadRequestException(
+        `Cannot transition ${doc.status} -> ${next}`,
+      );
     }
 
     doc.status = next;
@@ -108,11 +116,21 @@ export class KitchenService {
   }
 
   accept(user: JwtPayload, id: string) {
-    return this.setStatus(user, id, KitchenStatus.ACCEPTED, OrderItemStatus.COOKING);
+    return this.setStatus(
+      user,
+      id,
+      KitchenStatus.ACCEPTED,
+      OrderItemStatus.COOKING,
+    );
   }
 
   cooking(user: JwtPayload, id: string) {
-    return this.setStatus(user, id, KitchenStatus.COOKING, OrderItemStatus.COOKING);
+    return this.setStatus(
+      user,
+      id,
+      KitchenStatus.COOKING,
+      OrderItemStatus.COOKING,
+    );
   }
 
   ready(user: JwtPayload, id: string) {
@@ -120,6 +138,11 @@ export class KitchenService {
   }
 
   served(user: JwtPayload, id: string) {
-    return this.setStatus(user, id, KitchenStatus.SERVED, OrderItemStatus.SERVED);
+    return this.setStatus(
+      user,
+      id,
+      KitchenStatus.SERVED,
+      OrderItemStatus.SERVED,
+    );
   }
 }

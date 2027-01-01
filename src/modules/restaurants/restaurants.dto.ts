@@ -41,39 +41,53 @@ export class FiscalConfigDto {
   @IsString()
   apiKey?: string;
 
-  @ApiPropertyOptional({ description: 'VAT payer (false for the simplified regime)' })
+  @ApiPropertyOptional({
+    description: 'VAT payer (false for the simplified regime)',
+  })
   @IsOptional()
   @IsBoolean()
   vatEnabled?: boolean;
 
-  @ApiPropertyOptional({ description: 'VAT percent, used only when vatEnabled' })
+  @ApiPropertyOptional({
+    description: 'VAT percent, used only when vatEnabled',
+  })
   @IsOptional()
   @IsInt()
   @Min(0)
   @Max(100)
   taxPercent?: number;
 
-  @ApiPropertyOptional({ description: 'Webkassa TaxType code (100 = without VAT)' })
+  @ApiPropertyOptional({
+    description: 'Webkassa TaxType code (100 = without VAT)',
+  })
   @IsOptional()
   @IsInt()
   taxType?: number;
 
-  @ApiPropertyOptional({ description: 'Override for the sale-receipt endpoint path' })
+  @ApiPropertyOptional({
+    description: 'Override for the sale-receipt endpoint path',
+  })
   @IsOptional()
   @IsString()
   checkPath?: string;
 
-  @ApiPropertyOptional({ description: 'Override for the Z-report endpoint path' })
+  @ApiPropertyOptional({
+    description: 'Override for the Z-report endpoint path',
+  })
   @IsOptional()
   @IsString()
   zReportPath?: string;
 
-  @ApiPropertyOptional({ description: 'Override for the X-report endpoint path' })
+  @ApiPropertyOptional({
+    description: 'Override for the X-report endpoint path',
+  })
   @IsOptional()
   @IsString()
   xReportPath?: string;
 
-  @ApiPropertyOptional({ description: 'Override for the cash-operation endpoint path' })
+  @ApiPropertyOptional({
+    description: 'Override for the cash-operation endpoint path',
+  })
   @IsOptional()
   @IsString()
   moneyOperationPath?: string;

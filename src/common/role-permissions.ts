@@ -73,7 +73,10 @@ export function canManageSentItems(role: string): boolean {
   );
 }
 
-export function canApplyOrderDiscount(role: string, permissions: string[]): boolean {
+export function canApplyOrderDiscount(
+  role: string,
+  permissions: string[],
+): boolean {
   if (permissions.includes(Permission.ORDER_DISCOUNT)) return true;
   return canManageSentItems(role);
 }

@@ -12,7 +12,12 @@ export class Role {
   @Prop({ type: [String], default: [], enum: Object.values(Permission) })
   permissions!: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
   @Prop({ default: false })

@@ -40,7 +40,10 @@ export class MenuController {
 
   @Post('categories')
   @Permissions(Permission.MENU_MANAGE)
-  createCategory(@CurrentUser() user: JwtPayload, @Body() dto: CreateCategoryDto) {
+  createCategory(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateCategoryDto,
+  ) {
     return this.menuService.createCategory(user, dto);
   }
 
@@ -70,7 +73,10 @@ export class MenuController {
 
   @Post('products')
   @Permissions(Permission.MENU_MANAGE)
-  createProduct(@CurrentUser() user: JwtPayload, @Body() dto: CreateProductDto) {
+  createProduct(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateProductDto,
+  ) {
     return this.menuService.createProduct(user, dto);
   }
 
@@ -178,7 +184,10 @@ export class MenuController {
 
   @Post('modifiers')
   @Permissions(Permission.MENU_MANAGE)
-  createModifier(@CurrentUser() user: JwtPayload, @Body() dto: CreateModifierDto) {
+  createModifier(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateModifierDto,
+  ) {
     return this.menuService.createModifier(user, dto);
   }
 
@@ -209,7 +218,10 @@ export class MenuController {
 
   @Post('ingredients')
   @Permissions(Permission.MENU_MANAGE)
-  createIngredient(@CurrentUser() user: JwtPayload, @Body() dto: CreateIngredientDto) {
+  createIngredient(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateIngredientDto,
+  ) {
     return this.menuService.createIngredient(user, dto);
   }
 

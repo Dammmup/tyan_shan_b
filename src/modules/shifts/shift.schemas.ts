@@ -7,10 +7,20 @@ export type CashOperationDocument = HydratedDocument<CashOperation>;
 
 @Schema({ timestamps: true, collection: 'shifts' })
 export class Shift {
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
@@ -19,7 +29,12 @@ export class Shift {
   @Prop({ type: Types.ObjectId, ref: 'User', default: null })
   closedBy!: Types.ObjectId | null;
 
-  @Prop({ type: String, enum: ShiftStatus, default: ShiftStatus.OPEN, index: true })
+  @Prop({
+    type: String,
+    enum: ShiftStatus,
+    default: ShiftStatus.OPEN,
+    index: true,
+  })
   status!: ShiftStatus;
 
   /** Opening float in tiyns. */
@@ -70,10 +85,20 @@ export class CashOperation {
   @Prop({ type: Types.ObjectId, ref: 'Shift', required: true, index: true })
   shiftId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: String, enum: CashOpType, required: true })

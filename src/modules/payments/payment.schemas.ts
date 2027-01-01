@@ -1,6 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { PaymentKind, PAYMENT_KIND_VALUES, PaymentMethod } from '../../common/enums';
+import {
+  PaymentKind,
+  PAYMENT_KIND_VALUES,
+  PaymentMethod,
+} from '../../common/enums';
 
 export type PaymentDocument = HydratedDocument<Payment>;
 export type RefundDocument = HydratedDocument<Refund>;
@@ -15,17 +19,28 @@ export class PaymentSplitPart {
   amountTiyns!: number;
 }
 
-export const PaymentSplitPartSchema = SchemaFactory.createForClass(PaymentSplitPart);
+export const PaymentSplitPartSchema =
+  SchemaFactory.createForClass(PaymentSplitPart);
 
 @Schema({ timestamps: true, collection: 'payments' })
 export class Payment {
   @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
   orderId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'Shift', default: null })
@@ -35,7 +50,12 @@ export class Payment {
   method!: PaymentMethod;
 
   /** SALE (final settlement) or PREPAY (deposit taken before the check closes). */
-  @Prop({ type: String, enum: PAYMENT_KIND_VALUES, default: PaymentKind.SALE, index: true })
+  @Prop({
+    type: String,
+    enum: PAYMENT_KIND_VALUES,
+    default: PaymentKind.SALE,
+    index: true,
+  })
   kind!: PaymentKind;
 
   /** Amount actually credited to the check, in tiyns (never the tendered amount). */
@@ -104,10 +124,20 @@ export class Refund {
   @Prop({ type: Types.ObjectId, ref: 'Order', required: true, index: true })
   orderId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   /** Refund amount in tiyns. */

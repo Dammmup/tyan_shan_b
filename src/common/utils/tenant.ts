@@ -15,7 +15,10 @@ export function resolveRestaurantId(
 ): string {
   if (user.restaurantId) {
     if (queryRestaurantId && queryRestaurantId !== user.restaurantId) {
-      if (user.role !== 'OWNER' && !user.permissions.includes('RESTAURANT_MANAGE')) {
+      if (
+        user.role !== 'OWNER' &&
+        !user.permissions.includes('RESTAURANT_MANAGE')
+      ) {
         throw new ForbiddenException('Cannot access another restaurant');
       }
       return queryRestaurantId;
@@ -24,7 +27,10 @@ export function resolveRestaurantId(
   }
 
   if (queryRestaurantId) {
-    if (user.role !== 'OWNER' && !user.permissions.includes('RESTAURANT_MANAGE')) {
+    if (
+      user.role !== 'OWNER' &&
+      !user.permissions.includes('RESTAURANT_MANAGE')
+    ) {
       throw new ForbiddenException('restaurantId required from JWT');
     }
     return queryRestaurantId;

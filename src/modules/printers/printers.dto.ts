@@ -16,7 +16,11 @@ export class CreatePrinterDto {
   @IsString()
   name!: string;
 
-  @ApiProperty({ enum: ProductionCenter, required: false, default: ProductionCenter.OTHER })
+  @ApiProperty({
+    enum: ProductionCenter,
+    required: false,
+    default: ProductionCenter.OTHER,
+  })
   @IsOptional()
   @IsEnum(ProductionCenter)
   productionCenter?: ProductionCenter;

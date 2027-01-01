@@ -3,7 +3,12 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
 import { EventsModule } from '../events/events.module';
 import { Table, TableSchema } from '../halls/hall-table.schema';
-import { Order, OrderItem, OrderItemSchema, OrderSchema } from '../orders/order.schemas';
+import {
+  Order,
+  OrderItem,
+  OrderItemSchema,
+  OrderSchema,
+} from '../orders/order.schemas';
 import {
   Printer,
   PrinterSchema,
@@ -13,7 +18,12 @@ import {
 import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
 import { Shift, ShiftSchema } from '../shifts/shift.schemas';
 import { FiscalService } from './fiscal.service';
-import { Payment, PaymentSchema, Refund, RefundSchema } from './payment.schemas';
+import {
+  Payment,
+  PaymentSchema,
+  Refund,
+  RefundSchema,
+} from './payment.schemas';
 import { PaymentsService } from './payments.service';
 import { PaymentsController } from './payments.controller';
 

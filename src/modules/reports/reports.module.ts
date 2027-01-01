@@ -1,7 +1,17 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { Hall, HallSchema, Table, TableSchema } from '../halls/hall-table.schema';
-import { Order, OrderSchema, OrderItem, OrderItemSchema } from '../orders/order.schemas';
+import {
+  Hall,
+  HallSchema,
+  Table,
+  TableSchema,
+} from '../halls/hall-table.schema';
+import {
+  Order,
+  OrderSchema,
+  OrderItem,
+  OrderItemSchema,
+} from '../orders/order.schemas';
 import { Payment, PaymentSchema } from '../payments/payment.schemas';
 import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
 import { Shift, ShiftSchema } from '../shifts/shift.schemas';

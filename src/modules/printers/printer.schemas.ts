@@ -1,6 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { PrintJobStatus, ProductionCenter, PRODUCTION_CENTER_VALUES } from '../../common/enums';
+import {
+  PrintJobStatus,
+  ProductionCenter,
+  PRODUCTION_CENTER_VALUES,
+} from '../../common/enums';
 
 export type PrinterDocument = HydratedDocument<Printer>;
 export type PrintJobDocument = HydratedDocument<PrintJob>;
@@ -11,10 +15,20 @@ export class Printer {
   @Prop({ required: true, trim: true })
   name!: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: String, enum: PRODUCTION_CENTER_VALUES, required: true })
@@ -37,10 +51,20 @@ export const PrinterSchema = SchemaFactory.createForClass(Printer);
 
 @Schema({ timestamps: true, collection: 'print_jobs' })
 export class PrintJob {
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'Printer', default: null })
@@ -55,7 +79,12 @@ export class PrintJob {
   @Prop({ type: String, enum: PRODUCTION_CENTER_VALUES, required: true })
   productionCenter!: ProductionCenter;
 
-  @Prop({ type: String, enum: PrintJobStatus, default: PrintJobStatus.PENDING, index: true })
+  @Prop({
+    type: String,
+    enum: PrintJobStatus,
+    default: PrintJobStatus.PENDING,
+    index: true,
+  })
   status!: PrintJobStatus;
 
   @Prop({ required: true, unique: true, index: true })
@@ -78,10 +107,20 @@ export const PrintJobSchema = SchemaFactory.createForClass(PrintJob);
 
 @Schema({ timestamps: true, collection: 'printer_agent_tokens' })
 export class PrinterAgentToken {
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true })

@@ -3,8 +3,20 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
 import { EventsModule } from '../events/events.module';
 import { PricingModule } from '../pricing/pricing.module';
-import { Hall, HallSchema, Table, TableSchema } from '../halls/hall-table.schema';
-import { Product, ProductSchema, Ingredient, IngredientSchema, ProductRecipe, ProductRecipeSchema } from '../menu/menu.schemas';
+import {
+  Hall,
+  HallSchema,
+  Table,
+  TableSchema,
+} from '../halls/hall-table.schema';
+import {
+  Product,
+  ProductSchema,
+  Ingredient,
+  IngredientSchema,
+  ProductRecipe,
+  ProductRecipeSchema,
+} from '../menu/menu.schemas';
 import {
   KitchenOrder,
   KitchenOrderSchema,

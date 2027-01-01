@@ -21,7 +21,11 @@ describe('PricingService.computeOrderTotals', () => {
   });
 
   it('adds up active lines and applies the service charge after the discount', () => {
-    const totals = pricing.computeOrderTotals([line(10_000_00), line(5_000_00)], 0, 10);
+    const totals = pricing.computeOrderTotals(
+      [line(10_000_00), line(5_000_00)],
+      0,
+      10,
+    );
     expect(totals.subtotalTiyns).toBe(15_000_00);
     expect(totals.serviceChargeTiyns).toBe(1_500_00);
     expect(totals.totalTiyns).toBe(16_500_00);
@@ -57,8 +61,14 @@ describe('PricingService.computeOrderTotals', () => {
       [[10_000_00, 20_000_00, 30_000_00], 7_777_77, 12],
     ];
     for (const [lines, discount, percent] of cases) {
-      const t = pricing.computeOrderTotals(lines.map((v) => line(v)), discount, percent);
-      expect(t.totalTiyns).toBe(t.subtotalTiyns - t.discountTiyns + t.serviceChargeTiyns);
+      const t = pricing.computeOrderTotals(
+        lines.map((v) => line(v)),
+        discount,
+        percent,
+      );
+      expect(t.totalTiyns).toBe(
+        t.subtotalTiyns - t.discountTiyns + t.serviceChargeTiyns,
+      );
     }
   });
 
@@ -69,10 +79,20 @@ describe('PricingService.computeOrderTotals', () => {
    */
   it('reconciles with the per-line allocation used by the products report', () => {
     const lineTotals = [3_333_00, 3_333_00, 3_334_00];
-    const totals = pricing.computeOrderTotals(lineTotals.map((v) => line(v)), 1_111_00, 10);
+    const totals = pricing.computeOrderTotals(
+      lineTotals.map((v) => line(v)),
+      1_111_00,
+      10,
+    );
 
-    const discountShares = allocateProportionally(totals.discountTiyns, lineTotals);
-    const serviceShares = allocateProportionally(totals.serviceChargeTiyns, lineTotals);
+    const discountShares = allocateProportionally(
+      totals.discountTiyns,
+      lineTotals,
+    );
+    const serviceShares = allocateProportionally(
+      totals.serviceChargeTiyns,
+      lineTotals,
+    );
     const net = lineTotals.reduce(
       (sum, gross, i) => sum + gross - discountShares[i] + serviceShares[i],
       0,

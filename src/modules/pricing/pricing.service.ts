@@ -1,9 +1,23 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { DiscountType } from '../../common/enums';
-import { applyPercentDiscount, applyPercentMarkup } from '../../common/utils/money';
-import { Product, ProductDocument, Price, PriceDocument, Modifier, ModifierDocument } from '../menu/menu.schemas';
+import {
+  applyPercentDiscount,
+  applyPercentMarkup,
+} from '../../common/utils/money';
+import {
+  Product,
+  ProductDocument,
+  Price,
+  PriceDocument,
+  Modifier,
+  ModifierDocument,
+} from '../menu/menu.schemas';
 import { Discount, DiscountDocument } from '../discounts/discount.schema';
 import { OrderItem } from '../orders/order.schemas';
 
@@ -26,10 +40,13 @@ export interface ComputedItemLine {
 @Injectable()
 export class PricingService {
   constructor(
-    @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
+    @InjectModel(Product.name)
+    private readonly productModel: Model<ProductDocument>,
     @InjectModel(Price.name) private readonly priceModel: Model<PriceDocument>,
-    @InjectModel(Modifier.name) private readonly modifierModel: Model<ModifierDocument>,
-    @InjectModel(Discount.name) private readonly discountModel: Model<DiscountDocument>,
+    @InjectModel(Modifier.name)
+    private readonly modifierModel: Model<ModifierDocument>,
+    @InjectModel(Discount.name)
+    private readonly discountModel: Model<DiscountDocument>,
   ) {}
 
   async resolveUnitPriceTiyns(
@@ -145,9 +162,15 @@ export class PricingService {
     const subtotalTiyns = items
       .filter((i) => i.status !== 'CANCELLED')
       .reduce((sum, i) => sum + Math.trunc(i.lineTotalTiyns), 0);
-    const disc = Math.min(Math.max(0, Math.trunc(discountTiyns)), subtotalTiyns);
+    const disc = Math.min(
+      Math.max(0, Math.trunc(discountTiyns)),
+      subtotalTiyns,
+    );
     const afterDiscount = subtotalTiyns - disc;
-    const serviceChargeTiyns = applyPercentMarkup(afterDiscount, servicePercent);
+    const serviceChargeTiyns = applyPercentMarkup(
+      afterDiscount,
+      servicePercent,
+    );
     return {
       subtotalTiyns,
       discountTiyns: disc,

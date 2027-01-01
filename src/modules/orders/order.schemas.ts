@@ -80,10 +80,20 @@ export class OrderItem {
   @Prop()
   note?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 }
 
@@ -104,10 +114,20 @@ export class SubOrder {
   @Prop({ type: [{ type: Types.ObjectId, ref: 'OrderItem' }], default: [] })
   itemIds!: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
@@ -118,10 +138,20 @@ export const SubOrderSchema = SchemaFactory.createForClass(SubOrder);
 
 @Schema({ timestamps: true, collection: 'orders' })
 export class Order {
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'Hall', required: true })
@@ -136,7 +166,12 @@ export class Order {
   @Prop({ type: Types.ObjectId, ref: 'Shift', default: null })
   shiftId!: Types.ObjectId | null;
 
-  @Prop({ type: String, enum: OrderStatus, default: OrderStatus.OPEN, index: true })
+  @Prop({
+    type: String,
+    enum: OrderStatus,
+    default: OrderStatus.OPEN,
+    index: true,
+  })
   status!: OrderStatus;
 
   /** Subtotal before discount, tiyns. */
@@ -162,7 +197,11 @@ export class Order {
   @Prop({ default: 0, min: 0 })
   prepaidTiyns!: number;
 
-  @Prop({ type: String, enum: [PaymentMethod.CASH, PaymentMethod.CARD], default: null })
+  @Prop({
+    type: String,
+    enum: [PaymentMethod.CASH, PaymentMethod.CARD],
+    default: null,
+  })
   prepaidMethod!: PaymentMethod.CASH | PaymentMethod.CARD | null;
 
   @Prop()

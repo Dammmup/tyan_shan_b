@@ -27,7 +27,8 @@ import { CreatePaymentDto } from './payments.dto';
 @Injectable()
 export class PaymentsService {
   constructor(
-    @InjectModel(Payment.name) private readonly paymentModel: Model<PaymentDocument>,
+    @InjectModel(Payment.name)
+    private readonly paymentModel: Model<PaymentDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
     @InjectModel(Table.name) private readonly tableModel: Model<TableDocument>,
     @InjectModel(Shift.name) private readonly shiftModel: Model<ShiftDocument>,
@@ -104,9 +105,10 @@ export class PaymentsService {
       );
     }
 
-    const cashPart = totalsByMethod(
-      [{ method: dto.method, amountTiyns: amount, splits }],
-    )[PaymentMethod.CASH]?.amountTiyns ?? 0;
+    const cashPart =
+      totalsByMethod([{ method: dto.method, amountTiyns: amount, splits }])[
+        PaymentMethod.CASH
+      ]?.amountTiyns ?? 0;
     const received =
       dto.receivedCashTiyns == null ? null : Math.trunc(dto.receivedCashTiyns);
     if (received != null && received < cashPart) {
@@ -123,7 +125,13 @@ export class PaymentsService {
           _id: order._id,
           status: { $nin: [OrderStatus.PAID, OrderStatus.CANCELLED] },
         },
-        { $set: { status: OrderStatus.PAID, paidAt: new Date(), shiftId: shift._id } },
+        {
+          $set: {
+            status: OrderStatus.PAID,
+            paidAt: new Date(),
+            shiftId: shift._id,
+          },
+        },
         { new: true },
       )
       .exec();
@@ -162,21 +170,33 @@ export class PaymentsService {
     const table = await this.tableModel.findById(order.tableId).exec();
     // Only release the table if it is still showing this order; a transfer may
     // have moved another party onto it in the meantime.
-    if (table && (!table.currentOrderId || String(table.currentOrderId) === String(order._id))) {
+    if (
+      table &&
+      (!table.currentOrderId ||
+        String(table.currentOrderId) === String(order._id))
+    ) {
       table.status = TableStatus.FREE;
       table.currentOrderId = null;
       await table.save();
-      this.events.emitToRestaurant(String(order.restaurantId), 'TABLE_UPDATED', {
-        tableId: String(table._id),
-        status: TableStatus.FREE,
-        currentOrderId: null,
-      });
+      this.events.emitToRestaurant(
+        String(order.restaurantId),
+        'TABLE_UPDATED',
+        {
+          tableId: String(table._id),
+          status: TableStatus.FREE,
+          currentOrderId: null,
+        },
+      );
     }
 
-    this.events.emitToRestaurant(String(order.restaurantId), 'PAYMENT_CREATED', {
-      payment,
-      orderId: String(order._id),
-    });
+    this.events.emitToRestaurant(
+      String(order.restaurantId),
+      'PAYMENT_CREATED',
+      {
+        payment,
+        orderId: String(order._id),
+      },
+    );
     this.events.emitToRestaurant(String(order.restaurantId), 'ORDER_PAID', {
       orderId: String(order._id),
     });

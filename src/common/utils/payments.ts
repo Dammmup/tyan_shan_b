@@ -35,7 +35,9 @@ export function totalsByMethod(
       // carried the larger amount, so counts still sum to the number of checks.
       let leadIndex = 0;
       for (let i = 1; i < parts.length; i += 1) {
-        if ((parts[i]?.amountTiyns || 0) > (parts[leadIndex]?.amountTiyns || 0)) {
+        if (
+          (parts[i]?.amountTiyns || 0) > (parts[leadIndex]?.amountTiyns || 0)
+        ) {
           leadIndex = i;
         }
       }

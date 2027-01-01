@@ -3,7 +3,12 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
 import { EventsModule } from '../events/events.module';
 import { PricingModule } from '../pricing/pricing.module';
-import { Order, OrderSchema, OrderItem, OrderItemSchema } from '../orders/order.schemas';
+import {
+  Order,
+  OrderSchema,
+  OrderItem,
+  OrderItemSchema,
+} from '../orders/order.schemas';
 import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
 import { Discount, DiscountSchema } from './discount.schema';
 import { DiscountsService } from './discounts.service';

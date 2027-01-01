@@ -39,7 +39,11 @@ export class AttemptLimiter {
     const entry = this.entries.get(key);
 
     if (!entry || now - entry.windowStartedAt > this.options.windowMs) {
-      this.entries.set(key, { failures: 1, windowStartedAt: now, lockedUntil: 0 });
+      this.entries.set(key, {
+        failures: 1,
+        windowStartedAt: now,
+        lockedUntil: 0,
+      });
       return false;
     }
 
@@ -63,7 +67,8 @@ export class AttemptLimiter {
     if (this.entries.size < 512) return;
     for (const [key, entry] of this.entries) {
       const stale =
-        entry.lockedUntil <= now && now - entry.windowStartedAt > this.options.windowMs;
+        entry.lockedUntil <= now &&
+        now - entry.windowStartedAt > this.options.windowMs;
       if (stale) this.entries.delete(key);
     }
   }

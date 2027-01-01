@@ -8,16 +8,27 @@ import {
   ProductionCenter,
 } from '../../common/enums';
 import { tiynsToTengeDisplay } from '../../common/utils/money';
-import { allocateProportionally, totalsByMethod } from '../../common/utils/payments';
+import {
+  allocateProportionally,
+  totalsByMethod,
+} from '../../common/utils/payments';
 import { EventsGateway } from '../events/events.gateway';
-import { Order, OrderDocument, OrderItem, OrderItemDocument } from '../orders/order.schemas';
+import {
+  Order,
+  OrderDocument,
+  OrderItem,
+  OrderItemDocument,
+} from '../orders/order.schemas';
 import {
   Printer,
   PrinterDocument,
   PrintJob,
   PrintJobDocument,
 } from '../printers/printer.schemas';
-import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema';
+import {
+  Restaurant,
+  RestaurantDocument,
+} from '../restaurants/restaurant.schema';
 import { Payment, PaymentDocument } from './payment.schemas';
 import {
   WEBKASSA_MONEY_DEPOSIT,
@@ -45,12 +56,17 @@ export class FiscalService {
   private readonly log = new Logger(FiscalService.name);
 
   constructor(
-    @InjectModel(Printer.name) private readonly printerModel: Model<PrinterDocument>,
-    @InjectModel(PrintJob.name) private readonly printJobModel: Model<PrintJobDocument>,
-    @InjectModel(OrderItem.name) private readonly itemModel: Model<OrderItemDocument>,
+    @InjectModel(Printer.name)
+    private readonly printerModel: Model<PrinterDocument>,
+    @InjectModel(PrintJob.name)
+    private readonly printJobModel: Model<PrintJobDocument>,
+    @InjectModel(OrderItem.name)
+    private readonly itemModel: Model<OrderItemDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
-    @InjectModel(Payment.name) private readonly paymentModel: Model<PaymentDocument>,
-    @InjectModel(Restaurant.name) private readonly restaurantModel: Model<RestaurantDocument>,
+    @InjectModel(Payment.name)
+    private readonly paymentModel: Model<PaymentDocument>,
+    @InjectModel(Restaurant.name)
+    private readonly restaurantModel: Model<RestaurantDocument>,
     private readonly events: EventsGateway,
   ) {}
 
@@ -66,10 +82,14 @@ export class FiscalService {
   private configOf(restaurant: RestaurantDocument | null): WebkassaConfig {
     const f = restaurant?.fiscal;
     return {
-      apiUrl: f?.apiUrl || process.env.WEBKASSA_API_URL || 'https://devwkassa.webkassa.kz/api',
+      apiUrl:
+        f?.apiUrl ||
+        process.env.WEBKASSA_API_URL ||
+        'https://devwkassa.webkassa.kz/api',
       login: f?.login || process.env.WEBKASSA_LOGIN || '',
       password: f?.password || process.env.WEBKASSA_PASSWORD || '',
-      cashboxUniqueNumber: f?.cashboxUniqueNumber || process.env.WEBKASSA_CASHBOX || '',
+      cashboxUniqueNumber:
+        f?.cashboxUniqueNumber || process.env.WEBKASSA_CASHBOX || '',
       apiKey: f?.apiKey || process.env.WEBKASSA_API_KEY || '',
       checkPath: f?.checkPath || undefined,
       zReportPath: f?.zReportPath || undefined,
@@ -80,7 +100,9 @@ export class FiscalService {
 
   private assertConfigured(cfg: WebkassaConfig): void {
     if (!cfg.login || !cfg.password || !cfg.cashboxUniqueNumber) {
-      throw new Error('Webkassa: задайте login, password и cashboxUniqueNumber');
+      throw new Error(
+        'Webkassa: задайте login, password и cashboxUniqueNumber',
+      );
     }
   }
 
@@ -114,7 +136,10 @@ export class FiscalService {
     const taxType = Number(f?.taxType ?? 100);
 
     const weights = items.map((i) => Math.trunc(i.lineTotalTiyns) || 0);
-    const discountShares = allocateProportionally(order.discountTiyns || 0, weights);
+    const discountShares = allocateProportionally(
+      order.discountTiyns || 0,
+      weights,
+    );
 
     const positions: WebkassaPosition[] = items.map((item, idx) => ({
       Count: item.quantity,
@@ -127,7 +152,10 @@ export class FiscalService {
       UnitCode: 796,
     }));
 
-    let totalTiyns = weights.reduce((s, w, i) => s + w - (discountShares[i] || 0), 0);
+    let totalTiyns = weights.reduce(
+      (s, w, i) => s + w - (discountShares[i] || 0),
+      0,
+    );
 
     const service = Math.trunc(order.serviceChargeTiyns || 0);
     if (service > 0) {
@@ -173,7 +201,13 @@ export class FiscalService {
     if (!restaurant) return;
     const f = restaurant.fiscal;
     let changed = false;
-    const set = (key: 'cashboxRegistrationNumber' | 'taxPayerBin' | 'taxPayerName' | 'ofdName') => {
+    const set = (
+      key:
+        | 'cashboxRegistrationNumber'
+        | 'taxPayerBin'
+        | 'taxPayerName'
+        | 'ofdName',
+    ) => {
       const value = data[key];
       if (value && f[key] !== value) {
         f[key] = value;
@@ -198,7 +232,9 @@ export class FiscalService {
    * blocks the shift close until it is re-sent.
    */
   async issueReceipt(payment: PaymentDocument, orderId: Types.ObjectId) {
-    const restaurant = await this.restaurantModel.findById(payment.restaurantId).exec();
+    const restaurant = await this.restaurantModel
+      .findById(payment.restaurantId)
+      .exec();
     const mode = this.modeOf(restaurant);
 
     if (mode === 'off') {
@@ -227,9 +263,16 @@ export class FiscalService {
         const cfg = this.configOf(restaurant);
         this.assertConfigured(cfg);
 
-        const { positions, totalTiyns } = this.buildPositions(order, items, restaurant);
+        const { positions, totalTiyns } = this.buildPositions(
+          order,
+          items,
+          restaurant,
+        );
         const tenderLines = this.buildPayments(orderPayments);
-        const tenderTiyns = orderPayments.reduce((s, p) => s + (p.amountTiyns || 0), 0);
+        const tenderTiyns = orderPayments.reduce(
+          (s, p) => s + (p.amountTiyns || 0),
+          0,
+        );
 
         // Catch our own arithmetic before the provider does: a mismatch here is
         // a bug in totals, not a network problem, and must not look like one.
@@ -261,7 +304,8 @@ export class FiscalService {
           externalCheckNumber: String(payment._id),
           externalOrderNumber: String(orderId),
         });
-        if (!result.ok) throw new Error(result.error || 'Webkassa check failed');
+        if (!result.ok)
+          throw new Error(result.error || 'Webkassa check failed');
 
         receiptNo = result.checkNumber || fallbackNo;
         requisites = {
@@ -280,15 +324,18 @@ export class FiscalService {
         sent = true;
       } catch (e) {
         ofdError = e instanceof Error ? e.message : String(e);
-        this.log.warn(`Webkassa failed for payment ${String(payment._id)}: ${ofdError}`);
+        this.log.warn(
+          `Webkassa failed for payment ${String(payment._id)}: ${ofdError}`,
+        );
       }
     }
 
-    payment.fiscalStatus = mode === 'mock'
-      ? FISCAL_STATUS.MOCK
-      : sent
-        ? FISCAL_STATUS.SENT
-        : FISCAL_STATUS.ERROR;
+    payment.fiscalStatus =
+      mode === 'mock'
+        ? FISCAL_STATUS.MOCK
+        : sent
+          ? FISCAL_STATUS.SENT
+          : FISCAL_STATUS.ERROR;
     payment.fiscalReceiptNo = receiptNo;
     payment.fiscalAt = new Date();
     payment.fiscalError = ofdError ?? null;
@@ -309,11 +356,15 @@ export class FiscalService {
     });
 
     if (!sent && mode === 'webkassa') {
-      this.events.emitToRestaurant(String(payment.restaurantId), 'FISCAL_FAILED', {
-        paymentId: String(payment._id),
-        orderId: String(orderId),
-        error: ofdError,
-      });
+      this.events.emitToRestaurant(
+        String(payment.restaurantId),
+        'FISCAL_FAILED',
+        {
+          paymentId: String(payment._id),
+          orderId: String(orderId),
+          error: ofdError,
+        },
+      );
     }
 
     return payment;
@@ -328,7 +379,10 @@ export class FiscalService {
   }
 
   /** Checks still owed to the OFD for a restaurant (optionally one shift). */
-  async unsentReceipts(restaurantId: Types.ObjectId | string, shiftId?: Types.ObjectId | string) {
+  async unsentReceipts(
+    restaurantId: Types.ObjectId | string,
+    shiftId?: Types.ObjectId | string,
+  ) {
     return this.paymentModel
       .find({
         restaurantId,
@@ -367,7 +421,10 @@ export class FiscalService {
 
     const header =
       mode === 'mock'
-        ? ['*** НЕ ЯВЛЯЕТСЯ ФИСКАЛЬНЫМ ЧЕКОМ ***', 'Тестовый режим — в ОФД не передан']
+        ? [
+            '*** НЕ ЯВЛЯЕТСЯ ФИСКАЛЬНЫМ ЧЕКОМ ***',
+            'Тестовый режим — в ОФД не передан',
+          ]
         : ofdError
           ? ['*** ЧЕК НЕ ПЕРЕДАН В ОФД ***', `Ошибка: ${ofdError}`]
           : ['=== ФИСКАЛЬНЫЙ ЧЕК ==='];
@@ -380,7 +437,9 @@ export class FiscalService {
       ...(f?.taxPayerName ? [f.taxPayerName] : []),
       ...(f?.taxPayerBin ? [`БИН/ИИН: ${f.taxPayerBin}`] : []),
       ...(r.cashboxRegistrationNumber || f?.cashboxRegistrationNumber
-        ? [`РНМ ККМ: ${r.cashboxRegistrationNumber || f?.cashboxRegistrationNumber}`]
+        ? [
+            `РНМ ККМ: ${r.cashboxRegistrationNumber || f?.cashboxRegistrationNumber}`,
+          ]
         : []),
       ...(r.cashboxIdentityNumber ? [`ЗНМ: ${r.cashboxIdentityNumber}`] : []),
       ...header,
@@ -389,7 +448,8 @@ export class FiscalService {
       ...(r.dateTime ? [r.dateTime] : []),
       '--------------------------------',
       ...items.map(
-        (i) => `${i.quantity}× ${i.nameSnapshot}  ${this.money(i.lineTotalTiyns)}`,
+        (i) =>
+          `${i.quantity}× ${i.nameSnapshot}  ${this.money(i.lineTotalTiyns)}`,
       ),
       '--------------------------------',
       ...(order
@@ -412,10 +472,10 @@ export class FiscalService {
       ...(payment.receivedCashTiyns
         ? [`Получено: ${this.money(payment.receivedCashTiyns)}`]
         : []),
-      ...(payment.changeTiyns ? [`Сдача: ${this.money(payment.changeTiyns)}`] : []),
-      ...(f?.vatEnabled
-        ? [`в т.ч. НДС ${f.taxPercent}%`]
-        : ['Без НДС']),
+      ...(payment.changeTiyns
+        ? [`Сдача: ${this.money(payment.changeTiyns)}`]
+        : []),
+      ...(f?.vatEnabled ? [`в т.ч. НДС ${f.taxPercent}%`] : ['Без НДС']),
       ...(r.ofdName ? [`ОФД: ${r.ofdName}`] : []),
       ...(r.fiscalSign ? [`ФП: ${r.fiscalSign}`] : []),
       ...(r.ticketUrl ? [`Проверка чека: ${r.ticketUrl}`] : []),
@@ -444,7 +504,9 @@ export class FiscalService {
         orderNumber: String(payment.orderId).slice(-6).toUpperCase(),
       };
 
-      let printJob = await this.printJobModel.findOne({ idempotencyKey }).exec();
+      let printJob = await this.printJobModel
+        .findOne({ idempotencyKey })
+        .exec();
       if (!printJob) {
         printJob = await this.printJobModel.create({
           organizationId: payment.organizationId,
@@ -455,7 +517,14 @@ export class FiscalService {
           productionCenter: ProductionCenter.OTHER,
           status: PrintJobStatus.PENDING,
           idempotencyKey,
-          payload: { type: 'fiscal', receiptNo, requisites, lines, mode, agent },
+          payload: {
+            type: 'fiscal',
+            receiptNo,
+            requisites,
+            lines,
+            mode,
+            agent,
+          },
           attempts: 0,
         });
       }
@@ -465,7 +534,9 @@ export class FiscalService {
         ...agent,
       });
     } catch (e) {
-      this.log.warn(`Fiscal print failed: ${e instanceof Error ? e.message : e}`);
+      this.log.warn(
+        `Fiscal print failed: ${e instanceof Error ? e.message : e}`,
+      );
     }
   }
 
@@ -497,7 +568,9 @@ export class FiscalService {
       };
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
-      this.log.error(`Z-report failed for restaurant ${String(restaurantId)}: ${error}`);
+      this.log.error(
+        `Z-report failed for restaurant ${String(restaurantId)}: ${error}`,
+      );
       return { ok: false, skipped: false as const, mode, error };
     }
   }
@@ -551,7 +624,9 @@ export class FiscalService {
         cfg,
         token,
         operationType:
-          direction === 'IN' ? WEBKASSA_MONEY_DEPOSIT : WEBKASSA_MONEY_WITHDRAWAL,
+          direction === 'IN'
+            ? WEBKASSA_MONEY_DEPOSIT
+            : WEBKASSA_MONEY_WITHDRAWAL,
         sum: this.tenge(amountTiyns),
       });
       if (!result.ok) throw new Error(result.error || 'MoneyOperation failed');

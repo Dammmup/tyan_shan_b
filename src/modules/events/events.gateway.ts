@@ -86,7 +86,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       .exec();
     if (!jobs.length) return;
 
-    this.logger.log(`Replaying ${jobs.length} print job(s) to agent ${restaurantId}`);
+    this.logger.log(
+      `Replaying ${jobs.length} print job(s) to agent ${restaurantId}`,
+    );
     for (const job of jobs) {
       this.emitJobToAgent(job);
     }
@@ -96,7 +98,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   emitJobToAgent(job: PrintJobDocument) {
     const agent = (job.payload as { agent?: Record<string, unknown> })?.agent;
     if (!agent) {
-      this.logger.warn(`Print job ${String(job._id)} has no agent payload, skipping`);
+      this.logger.warn(
+        `Print job ${String(job._id)} has no agent payload, skipping`,
+      );
       return;
     }
     this.emitToAgent(String(job.restaurantId), 'PRINT_JOB', {
@@ -116,8 +120,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const token =
         (!isAgentType ? (auth.token as string | undefined) : undefined) ||
         (client.handshake.headers.authorization?.replace('Bearer ', '') as
-          | string
-          | undefined);
+          string | undefined);
 
       if (agentToken) {
         await this.authenticateAgent(client, agentToken);
@@ -187,7 +190,8 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('print:ack')
   async handlePrintAck(
     @ConnectedSocket() client: Socket,
-    @MessageBody() body: { jobId: string; status: 'PRINTED' | 'FAILED'; error?: string },
+    @MessageBody()
+    body: { jobId: string; status: 'PRINTED' | 'FAILED'; error?: string },
   ) {
     if (!client.data.agent || !body?.jobId) return { ok: false };
     const job = await this.printJobModel.findById(body.jobId).exec();

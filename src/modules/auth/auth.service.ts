@@ -14,17 +14,16 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { User, UserDocument } from '../users/user.schema';
 import { Role, RoleDocument } from '../roles/role.schema';
-import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema';
+import {
+  Restaurant,
+  RestaurantDocument,
+} from '../restaurants/restaurant.schema';
 import { UserStatus } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { toObjectId } from '../../common/utils/tenant';
 import { AttemptLimiter } from '../../common/utils/attempt-limiter';
 import { AuditService } from '../audit/audit.service';
-import {
-  ChangePasswordDto,
-  LoginDto,
-  LoginPinDto,
-} from './auth.dto';
+import { ChangePasswordDto, LoginDto, LoginPinDto } from './auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -61,7 +60,11 @@ export class AuthService {
     if (user.restaurantId) return String(user.restaurantId);
 
     // Owner/admin often have org-wide access with null restaurantId — bind first cafe.
-    if (roleName === 'OWNER' || roleName === 'ADMIN' || roleName === 'MANAGER') {
+    if (
+      roleName === 'OWNER' ||
+      roleName === 'ADMIN' ||
+      roleName === 'MANAGER'
+    ) {
       const restaurant = await this.restaurantModel
         .findOne({ organizationId: user.organizationId, isActive: true })
         .select('_id')
@@ -100,7 +103,8 @@ export class AuthService {
       { ...payload },
       {
         secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
-        expiresIn: expiresIn as `${number}m` | `${number}d` | `${number}h` | `${number}s`,
+        expiresIn: expiresIn as
+          `${number}m` | `${number}d` | `${number}h` | `${number}s`,
       },
     );
     const refreshToken = randomBytes(48).toString('hex');
@@ -167,7 +171,9 @@ export class AuthService {
       // The audit log is tenant-scoped and a failed PIN tells us no tenant, so
       // a lockout goes to the application log instead.
       if (this.pinLimiter.registerFailure(clientKey)) {
-        this.log.warn(`PIN login locked for ${clientKey} after repeated failures`);
+        this.log.warn(
+          `PIN login locked for ${clientKey} after repeated failures`,
+        );
       }
       throw new UnauthorizedException('Invalid PIN');
     }
@@ -210,7 +216,9 @@ export class AuthService {
     if (!user) return { ok: true };
     if (refreshToken) {
       const hashed = this.hashRefresh(refreshToken);
-      user.refreshTokens = (user.refreshTokens ?? []).filter((t) => t !== hashed);
+      user.refreshTokens = (user.refreshTokens ?? []).filter(
+        (t) => t !== hashed,
+      );
     } else {
       user.refreshTokens = [];
     }

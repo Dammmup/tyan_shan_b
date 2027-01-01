@@ -43,7 +43,9 @@ async function main() {
   const Product = mongoose.model('Product', ProductSchema);
   const org = await Organization.findOne({ name: 'Tyan Shan Demo' }).exec();
   if (!org) throw new Error('org missing');
-  const restaurant = await Restaurant.findOne({ organizationId: org._id }).exec();
+  const restaurant = await Restaurant.findOne({
+    organizationId: org._id,
+  }).exec();
   if (!restaurant) throw new Error('restaurant missing');
 
   let updated = 0;
@@ -70,7 +72,8 @@ async function main() {
     },
     { collection: 'printers' },
   );
-  const Printer = mongoose.models.Printer || mongoose.model('Printer', PrinterSchema);
+  const Printer =
+    mongoose.models.Printer || mongoose.model('Printer', PrinterSchema);
   const cold = await Printer.findOne({
     restaurantId: restaurant._id,
     productionCenter: 'COLD',

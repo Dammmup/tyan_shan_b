@@ -1,5 +1,9 @@
 import { PaymentMethod } from '../enums';
-import { allocateProportionally, cashTotalTiyns, totalsByMethod } from './payments';
+import {
+  allocateProportionally,
+  cashTotalTiyns,
+  totalsByMethod,
+} from './payments';
 
 describe('totalsByMethod', () => {
   it('reports plain payments under their own method', () => {
@@ -63,8 +67,12 @@ describe('totalsByMethod', () => {
 
 describe('allocateProportionally', () => {
   it('splits an amount in proportion to the weights', () => {
-    expect(allocateProportionally(100_00, [50_00, 50_00])).toEqual([50_00, 50_00]);
-    expect(allocateProportionally(100_00, [75_00, 25_00])).toEqual([75_00, 25_00]);
+    expect(allocateProportionally(100_00, [50_00, 50_00])).toEqual([
+      50_00, 50_00,
+    ]);
+    expect(allocateProportionally(100_00, [75_00, 25_00])).toEqual([
+      75_00, 25_00,
+    ]);
   });
 
   it('never loses a tiyn to rounding', () => {

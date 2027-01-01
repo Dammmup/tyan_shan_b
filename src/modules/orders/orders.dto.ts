@@ -66,7 +66,9 @@ export class CreateOrderDto {
 export class AddOrderItemDto extends OrderItemInputDto {}
 
 export class CreateSubOrderDto {
-  @ApiPropertyOptional({ description: 'Specific NEW item ids; default all NEW' })
+  @ApiPropertyOptional({
+    description: 'Specific NEW item ids; default all NEW',
+  })
   @IsOptional()
   @IsArray()
   @IsMongoId({ each: true })
@@ -79,7 +81,8 @@ export class TransferOrderDto {
   targetTableId!: string;
 
   @ApiPropertyOptional({
-    description: 'Item ids to move; omit to transfer all non-served active items',
+    description:
+      'Item ids to move; omit to transfer all non-served active items',
   })
   @IsOptional()
   @IsArray()

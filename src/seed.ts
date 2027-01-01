@@ -16,10 +16,7 @@ import { RestaurantSchema } from './modules/restaurants/restaurant.schema';
 import { RoleSchema } from './modules/roles/role.schema';
 import { UserSchema } from './modules/users/user.schema';
 import { HallSchema, TableSchema } from './modules/halls/hall-table.schema';
-import {
-  CategorySchema,
-  ProductSchema,
-} from './modules/menu/menu.schemas';
+import { CategorySchema, ProductSchema } from './modules/menu/menu.schemas';
 import {
   PrinterSchema,
   PrinterAgentTokenSchema,
@@ -66,7 +63,10 @@ async function seed() {
   const Category = mongoose.model('Category', CategorySchema);
   const Product = mongoose.model('Product', ProductSchema);
   const Printer = mongoose.model('Printer', PrinterSchema);
-  const AgentToken = mongoose.model('PrinterAgentToken', PrinterAgentTokenSchema);
+  const AgentToken = mongoose.model(
+    'PrinterAgentToken',
+    PrinterAgentTokenSchema,
+  );
 
   await Promise.all([
     Organization.deleteMany({}),
@@ -81,7 +81,10 @@ async function seed() {
     AgentToken.deleteMany({}),
   ]);
 
-  const org = await Organization.create({ name: 'Tyan Shan Demo', isActive: true });
+  const org = await Organization.create({
+    name: 'Tyan Shan Demo',
+    isActive: true,
+  });
   const restaurant = await Restaurant.create({
     name: 'Главный',
     organizationId: org._id,

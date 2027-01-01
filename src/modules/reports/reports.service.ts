@@ -4,10 +4,21 @@ import { Model, Types } from 'mongoose';
 import { OrderItemStatus, OrderStatus, PaymentKind } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { tenantFilter, toObjectId } from '../../common/utils/tenant';
-import { allocateProportionally, totalsByMethod } from '../../common/utils/payments';
-import { Order, OrderDocument, OrderItem, OrderItemDocument } from '../orders/order.schemas';
+import {
+  allocateProportionally,
+  totalsByMethod,
+} from '../../common/utils/payments';
+import {
+  Order,
+  OrderDocument,
+  OrderItem,
+  OrderItemDocument,
+} from '../orders/order.schemas';
 import { Payment, PaymentDocument } from '../payments/payment.schemas';
-import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema';
+import {
+  Restaurant,
+  RestaurantDocument,
+} from '../restaurants/restaurant.schema';
 import { Shift, ShiftDocument } from '../shifts/shift.schemas';
 import { Table, TableDocument } from '../halls/hall-table.schema';
 import { User, UserDocument } from '../users/user.schema';
@@ -63,10 +74,13 @@ type Scope = {
 export class ReportsService {
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
-    @InjectModel(OrderItem.name) private readonly itemModel: Model<OrderItemDocument>,
-    @InjectModel(Payment.name) private readonly paymentModel: Model<PaymentDocument>,
+    @InjectModel(OrderItem.name)
+    private readonly itemModel: Model<OrderItemDocument>,
+    @InjectModel(Payment.name)
+    private readonly paymentModel: Model<PaymentDocument>,
     @InjectModel(Shift.name) private readonly shiftModel: Model<ShiftDocument>,
-    @InjectModel(Restaurant.name) private readonly restaurantModel: Model<RestaurantDocument>,
+    @InjectModel(Restaurant.name)
+    private readonly restaurantModel: Model<RestaurantDocument>,
     @InjectModel(Table.name) private readonly tableModel: Model<TableDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
   ) {}
@@ -108,7 +122,10 @@ export class ReportsService {
    * which a calendar day does not. When only a date is given we fall back to the
    * restaurant's local day.
    */
-  private async resolveScope(user: JwtPayload, q: ReportScopeQuery): Promise<Scope> {
+  private async resolveScope(
+    user: JwtPayload,
+    q: ReportScopeQuery,
+  ): Promise<Scope> {
     const tenant = tenantFilter(user, q.restaurantId);
     const timezone = await this.timezoneFor(tenant.restaurantId);
 
@@ -138,7 +155,11 @@ export class ReportsService {
       day: '2-digit',
     }).format(new Date());
 
-    const from = isDay(q.dateFrom) ? String(q.dateFrom) : isDay(q.date) ? String(q.date) : today;
+    const from = isDay(q.dateFrom)
+      ? String(q.dateFrom)
+      : isDay(q.date)
+        ? String(q.date)
+        : today;
     const to = isDay(q.dateTo) ? String(q.dateTo) : from;
 
     return {
@@ -147,7 +168,9 @@ export class ReportsService {
       mode: 'range',
       shift: null,
       start: this.dayStartUtc(from, timezone),
-      end: new Date(this.dayStartUtc(to, timezone).getTime() + 24 * 60 * 60 * 1000 - 1),
+      end: new Date(
+        this.dayStartUtc(to, timezone).getTime() + 24 * 60 * 60 * 1000 - 1,
+      ),
       dateFrom: from,
       dateTo: to,
     };
@@ -187,21 +210,38 @@ export class ReportsService {
    * yesterday is reported on the day its check actually closed. For "what is in
    * the drawer right now" use the shift report, which scopes by shiftId.
    */
-  private async paymentsForOrders(orderIds: Types.ObjectId[]): Promise<PaymentDocument[]> {
+  private async paymentsForOrders(
+    orderIds: Types.ObjectId[],
+  ): Promise<PaymentDocument[]> {
     if (!orderIds.length) return [];
     return this.paymentModel.find({ orderId: { $in: orderIds } }).exec();
   }
 
-  private summarise(orders: OrderDocument[], payments: PaymentDocument[]): RevenueSummary {
-    const subtotalTiyns = orders.reduce((s, o) => s + (o.subtotalTiyns || 0), 0);
-    const discountTiyns = orders.reduce((s, o) => s + (o.discountTiyns || 0), 0);
-    const serviceChargeTiyns = orders.reduce((s, o) => s + (o.serviceChargeTiyns || 0), 0);
+  private summarise(
+    orders: OrderDocument[],
+    payments: PaymentDocument[],
+  ): RevenueSummary {
+    const subtotalTiyns = orders.reduce(
+      (s, o) => s + (o.subtotalTiyns || 0),
+      0,
+    );
+    const discountTiyns = orders.reduce(
+      (s, o) => s + (o.discountTiyns || 0),
+      0,
+    );
+    const serviceChargeTiyns = orders.reduce(
+      (s, o) => s + (o.serviceChargeTiyns || 0),
+      0,
+    );
     const revenueTiyns = orders.reduce((s, o) => s + (o.totalTiyns || 0), 0);
     const guestsCount = orders.reduce((s, o) => s + (o.guests || 0), 0);
     const prepaidTiyns = payments
       .filter((p) => p.kind === PaymentKind.PREPAY)
       .reduce((s, p) => s + (p.amountTiyns || 0), 0);
-    const paymentsTiyns = payments.reduce((s, p) => s + (p.amountTiyns || 0), 0);
+    const paymentsTiyns = payments.reduce(
+      (s, p) => s + (p.amountTiyns || 0),
+      0,
+    );
     const changeTiyns = payments.reduce((s, p) => s + (p.changeTiyns || 0), 0);
 
     return {
@@ -211,7 +251,9 @@ export class ReportsService {
       discountTiyns,
       serviceChargeTiyns,
       revenueTiyns,
-      averageCheckTiyns: orders.length ? Math.trunc(revenueTiyns / orders.length) : 0,
+      averageCheckTiyns: orders.length
+        ? Math.trunc(revenueTiyns / orders.length)
+        : 0,
       prepaidTiyns,
       paymentsTiyns,
       changeTiyns,
@@ -222,7 +264,9 @@ export class ReportsService {
   async dashboardToday(user: JwtPayload, q: ReportScopeQuery = {}) {
     const scope = await this.resolveScope(user, q);
     const orders = await this.paidOrders(scope);
-    const payments = await this.paymentsForOrders(orders.map((o) => o._id as Types.ObjectId));
+    const payments = await this.paymentsForOrders(
+      orders.map((o) => o._id as Types.ObjectId),
+    );
     const summary = this.summarise(orders, payments);
 
     const openOrders = await this.orderModel
@@ -231,14 +275,28 @@ export class ReportsService {
       .exec();
 
     const tableIds = [
-      ...new Set([...orders, ...openOrders].map((o) => String(o.tableId)).filter(Boolean)),
+      ...new Set(
+        [...orders, ...openOrders]
+          .map((o) => String(o.tableId))
+          .filter(Boolean),
+      ),
     ];
     const waiterIds = [
-      ...new Set([...orders, ...openOrders].map((o) => String(o.waiterId)).filter(Boolean)),
+      ...new Set(
+        [...orders, ...openOrders]
+          .map((o) => String(o.waiterId))
+          .filter(Boolean),
+      ),
     ];
     const [tables, waiters] = await Promise.all([
-      this.tableModel.find({ _id: { $in: tableIds } }).select('name').exec(),
-      this.userModel.find({ _id: { $in: waiterIds } }).select('name').exec(),
+      this.tableModel
+        .find({ _id: { $in: tableIds } })
+        .select('name')
+        .exec(),
+      this.userModel
+        .find({ _id: { $in: waiterIds } })
+        .select('name')
+        .exec(),
     ]);
     const tableName = new Map(tables.map((t) => [String(t._id), t.name]));
     const waiterName = new Map(waiters.map((w) => [String(w._id), w.name]));
@@ -263,9 +321,12 @@ export class ReportsService {
       waiterId: String(o.waiterId),
       waiterName: waiterName.get(String(o.waiterId)) || undefined,
       createdAt: (o as unknown as { createdAt?: Date }).createdAt,
-      paidAt: o.paidAt || (o as unknown as { updatedAt?: Date }).updatedAt || null,
+      paidAt:
+        o.paidAt || (o as unknown as { updatedAt?: Date }).updatedAt || null,
       precheckPrintedAt: o.precheckPrintedAt || null,
-      methods: Object.keys(totalsByMethod(paymentsByOrder.get(String(o._id)) ?? [])),
+      methods: Object.keys(
+        totalsByMethod(paymentsByOrder.get(String(o._id)) ?? []),
+      ),
       number: String(o._id).slice(-4).toUpperCase(),
     });
 
@@ -300,11 +361,21 @@ export class ReportsService {
 
     const acc = new Map<
       string,
-      { orders: number; guests: number; revenueTiyns: number; discountTiyns: number }
+      {
+        orders: number;
+        guests: number;
+        revenueTiyns: number;
+        discountTiyns: number;
+      }
     >();
     for (const o of orders) {
       const key = String(o.waiterId);
-      const row = acc.get(key) ?? { orders: 0, guests: 0, revenueTiyns: 0, discountTiyns: 0 };
+      const row = acc.get(key) ?? {
+        orders: 0,
+        guests: 0,
+        revenueTiyns: 0,
+        discountTiyns: 0,
+      };
       row.orders += 1;
       row.guests += o.guests || 0;
       row.revenueTiyns += o.totalTiyns || 0;
@@ -323,7 +394,9 @@ export class ReportsService {
         ...row,
         waiterId: id,
         _id: nameById.get(id) || id.slice(-4),
-        averageCheckTiyns: row.orders ? Math.trunc(row.revenueTiyns / row.orders) : 0,
+        averageCheckTiyns: row.orders
+          ? Math.trunc(row.revenueTiyns / row.orders)
+          : 0,
       }))
       .sort((a, b) => b.revenueTiyns - a.revenueTiyns);
 
@@ -339,7 +412,11 @@ export class ReportsService {
     const scope = await this.resolveScope(user, q);
     const orders = await this.paidOrders(scope);
     if (!orders.length) {
-      return { rows: [], total: this.totalRow([]), scope: this.scopeInfo(scope) };
+      return {
+        rows: [],
+        total: this.totalRow([]),
+        scope: this.scopeInfo(scope),
+      };
     }
 
     const items = await this.itemModel
@@ -370,8 +447,14 @@ export class ReportsService {
       const lines = itemsByOrder.get(String(order._id)) ?? [];
       if (!lines.length) continue;
       const weights = lines.map((l) => Math.trunc(l.lineTotalTiyns) || 0);
-      const discountShares = allocateProportionally(order.discountTiyns || 0, weights);
-      const serviceShares = allocateProportionally(order.serviceChargeTiyns || 0, weights);
+      const discountShares = allocateProportionally(
+        order.discountTiyns || 0,
+        weights,
+      );
+      const serviceShares = allocateProportionally(
+        order.serviceChargeTiyns || 0,
+        weights,
+      );
 
       lines.forEach((line, idx) => {
         const key = String(line.productId) + '|' + line.nameSnapshot;
@@ -412,10 +495,14 @@ export class ReportsService {
   async byPaymentMethods(user: JwtPayload, q: ReportScopeQuery = {}) {
     const scope = await this.resolveScope(user, q);
     const orders = await this.paidOrders(scope);
-    const payments = await this.paymentsForOrders(orders.map((o) => o._id as Types.ObjectId));
+    const payments = await this.paymentsForOrders(
+      orders.map((o) => o._id as Types.ObjectId),
+    );
 
     const all = totalsByMethod(payments);
-    const deposits = totalsByMethod(payments.filter((p) => p.kind === PaymentKind.PREPAY));
+    const deposits = totalsByMethod(
+      payments.filter((p) => p.kind === PaymentKind.PREPAY),
+    );
 
     const rows = Object.entries(all)
       .map(([method, row]) => ({
@@ -447,7 +534,11 @@ export class ReportsService {
         .sort({ cancelledAt: -1 })
         .exec(),
       this.orderModel
-        .find({ ...scope.tenant, status: OrderStatus.CANCELLED, cancelledAt: window })
+        .find({
+          ...scope.tenant,
+          status: OrderStatus.CANCELLED,
+          cancelledAt: window,
+        })
         .sort({ cancelledAt: -1 })
         .exec(),
     ]);
@@ -462,8 +553,14 @@ export class ReportsService {
     ];
     const tableIds = [...new Set(orders.map((o) => String(o.tableId)))];
     const [users, tables] = await Promise.all([
-      this.userModel.find({ _id: { $in: userIds } }).select('name').exec(),
-      this.tableModel.find({ _id: { $in: tableIds } }).select('name').exec(),
+      this.userModel
+        .find({ _id: { $in: userIds } })
+        .select('name')
+        .exec(),
+      this.tableModel
+        .find({ _id: { $in: tableIds } })
+        .select('name')
+        .exec(),
     ]);
     const userName = new Map(users.map((u) => [String(u._id), u.name]));
     const tableName = new Map(tables.map((t) => [String(t._id), t.name]));
@@ -494,8 +591,12 @@ export class ReportsService {
       scope: this.scopeInfo(scope),
       summary: {
         itemsCancelled: items.length,
-        itemsAmountTiyns: items.reduce((s, i) => s + (i.lineTotalTiyns || 0), 0),
-        itemsAfterSend: items.filter((i) => afterSend(i.cancelledFromStatus)).length,
+        itemsAmountTiyns: items.reduce(
+          (s, i) => s + (i.lineTotalTiyns || 0),
+          0,
+        ),
+        itemsAfterSend: items.filter((i) => afterSend(i.cancelledFromStatus))
+          .length,
         ordersCancelled: orders.length,
         ordersAmountTiyns: orders.reduce(
           (s, o) => s + (o.cancelledTotalTiyns ?? o.totalTiyns ?? 0),
@@ -580,7 +681,9 @@ export class ReportsService {
   }
 
   /** Sum every numeric column of a report so the UI can show a totals row. */
-  private totalRow(rows: Array<Record<string, unknown>>): Record<string, number> {
+  private totalRow(
+    rows: Array<Record<string, unknown>>,
+  ): Record<string, number> {
     const out: Record<string, number> = {};
     for (const row of rows) {
       for (const [key, value] of Object.entries(row)) {

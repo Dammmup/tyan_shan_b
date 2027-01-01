@@ -22,7 +22,9 @@ export class RolesService {
   private assertPermissions(perms: string[]) {
     const invalid = perms.filter((p) => !ALL_PERMISSIONS.includes(p as never));
     if (invalid.length) {
-      throw new BadRequestException(`Invalid permissions: ${invalid.join(', ')}`);
+      throw new BadRequestException(
+        `Invalid permissions: ${invalid.join(', ')}`,
+      );
     }
   }
 

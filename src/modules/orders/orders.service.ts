@@ -24,10 +24,23 @@ import { tiynsToTengeDisplay } from '../../common/utils/money';
 import { canManageSentItems } from '../../common/role-permissions';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
-import { PricingService, SERVICE_CHARGE_PERCENT } from '../pricing/pricing.service';
+import {
+  PricingService,
+  SERVICE_CHARGE_PERCENT,
+} from '../pricing/pricing.service';
 import { Table, TableDocument } from '../halls/hall-table.schema';
-import { Product, ProductDocument, Ingredient, IngredientDocument, ProductRecipe, ProductRecipeDocument } from '../menu/menu.schemas';
-import { KitchenOrder, KitchenOrderDocument } from '../kitchen/kitchen-order.schema';
+import {
+  Product,
+  ProductDocument,
+  Ingredient,
+  IngredientDocument,
+  ProductRecipe,
+  ProductRecipeDocument,
+} from '../menu/menu.schemas';
+import {
+  KitchenOrder,
+  KitchenOrderDocument,
+} from '../kitchen/kitchen-order.schema';
 import { Payment, PaymentDocument } from '../payments/payment.schemas';
 import {
   Printer,
@@ -35,7 +48,10 @@ import {
   PrintJob,
   PrintJobDocument,
 } from '../printers/printer.schemas';
-import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema';
+import {
+  Restaurant,
+  RestaurantDocument,
+} from '../restaurants/restaurant.schema';
 import { Shift, ShiftDocument } from '../shifts/shift.schemas';
 import { User, UserDocument } from '../users/user.schema';
 import {
@@ -78,9 +94,12 @@ export class OrdersService {
     @InjectModel(SubOrder.name)
     private readonly subOrderModel: Model<SubOrderDocument>,
     @InjectModel(Table.name) private readonly tableModel: Model<TableDocument>,
-    @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
-    @InjectModel(Ingredient.name) private readonly ingredientModel: Model<IngredientDocument>,
-    @InjectModel(ProductRecipe.name) private readonly recipeModel: Model<ProductRecipeDocument>,
+    @InjectModel(Product.name)
+    private readonly productModel: Model<ProductDocument>,
+    @InjectModel(Ingredient.name)
+    private readonly ingredientModel: Model<IngredientDocument>,
+    @InjectModel(ProductRecipe.name)
+    private readonly recipeModel: Model<ProductRecipeDocument>,
     @InjectModel(KitchenOrder.name)
     private readonly kitchenModel: Model<KitchenOrderDocument>,
     @InjectModel(PrintJob.name)
@@ -109,7 +128,10 @@ export class OrdersService {
   ): Promise<number> {
     const { subtotalTiyns } = this.pricing.computeOrderTotals(items, 0, 0);
     if (!order.discountId) {
-      return Math.min(Math.max(0, Math.trunc(order.discountTiyns ?? 0)), subtotalTiyns);
+      return Math.min(
+        Math.max(0, Math.trunc(order.discountTiyns ?? 0)),
+        subtotalTiyns,
+      );
     }
     try {
       const { discountTiyns } = await this.pricing.computeDiscountAmount(
@@ -121,7 +143,10 @@ export class OrdersService {
     } catch {
       // Discount was deleted or deactivated after it was applied — keep the
       // amount already granted to the guest rather than repricing the bill up.
-      return Math.min(Math.max(0, Math.trunc(order.discountTiyns ?? 0)), subtotalTiyns);
+      return Math.min(
+        Math.max(0, Math.trunc(order.discountTiyns ?? 0)),
+        subtotalTiyns,
+      );
     }
   }
 
@@ -133,7 +158,10 @@ export class OrdersService {
     if (!item.productId) return;
     const product = await this.productModel.findById(item.productId).exec();
     if (product?.trackStock) {
-      product.stockQty = Math.max(0, (product.stockQty || 0) + sign * item.quantity);
+      product.stockQty = Math.max(
+        0,
+        (product.stockQty || 0) + sign * item.quantity,
+      );
       if (sign === -1 && product.stockQty <= 0) {
         product.availability = ProductAvailability.STOPPED;
       }
@@ -148,13 +176,18 @@ export class OrdersService {
       await product.save();
     }
 
-    const recipe = await this.recipeModel.findOne({ productId: item.productId }).exec();
+    const recipe = await this.recipeModel
+      .findOne({ productId: item.productId })
+      .exec();
     if (!recipe?.lines?.length) return;
     for (const line of recipe.lines) {
       const qty = Number(line.qty || 0) * item.quantity;
       if (qty <= 0) continue;
       await this.ingredientModel
-        .updateOne({ _id: line.ingredientId }, { $inc: { stockQty: sign * qty } })
+        .updateOne(
+          { _id: line.ingredientId },
+          { $inc: { stockQty: sign * qty } },
+        )
         .exec();
       await this.ingredientModel
         .updateOne(
@@ -198,19 +231,37 @@ export class OrdersService {
     // definition every time lines change, otherwise the first amount sticks and
     // a 20% discount silently becomes 10% once the guest orders more.
     const discountTiyns = await this.resolveDiscountTiyns(order, items);
-    const totals = this.pricing.computeOrderTotals(items, discountTiyns, servicePercent);
+    const totals = this.pricing.computeOrderTotals(
+      items,
+      discountTiyns,
+      servicePercent,
+    );
 
     let nextStatus = order.status;
     if (
       order.status !== OrderStatus.PAID &&
       order.status !== OrderStatus.CANCELLED
     ) {
-      const active = items.filter((i) => i.status !== OrderItemStatus.CANCELLED);
-      if (active.some((i) => i.status === OrderItemStatus.SENT || i.status === OrderItemStatus.COOKING)) {
+      const active = items.filter(
+        (i) => i.status !== OrderItemStatus.CANCELLED,
+      );
+      if (
+        active.some(
+          (i) =>
+            i.status === OrderItemStatus.SENT ||
+            i.status === OrderItemStatus.COOKING,
+        )
+      ) {
         nextStatus = OrderStatus.IN_PROGRESS;
-      } else if (active.length && active.every((i) => i.status === OrderItemStatus.READY)) {
+      } else if (
+        active.length &&
+        active.every((i) => i.status === OrderItemStatus.READY)
+      ) {
         nextStatus = OrderStatus.READY;
-      } else if (active.length && active.every((i) => i.status === OrderItemStatus.SERVED)) {
+      } else if (
+        active.length &&
+        active.every((i) => i.status === OrderItemStatus.SERVED)
+      ) {
         nextStatus = OrderStatus.SERVED;
       } else if (active.some((i) => i.status === OrderItemStatus.NEW)) {
         nextStatus = OrderStatus.OPEN;
@@ -262,11 +313,15 @@ export class OrdersService {
         table.status = TableStatus.OCCUPIED;
         table.currentOrderId = existingOpen._id as Types.ObjectId;
         await table.save();
-        this.events.emitToRestaurant(String(table.restaurantId), 'TABLE_UPDATED', {
-          tableId: String(table._id),
-          status: TableStatus.OCCUPIED,
-          currentOrderId: String(existingOpen._id),
-        });
+        this.events.emitToRestaurant(
+          String(table.restaurantId),
+          'TABLE_UPDATED',
+          {
+            tableId: String(table._id),
+            status: TableStatus.OCCUPIED,
+            currentOrderId: String(existingOpen._id),
+          },
+        );
       }
       return this.getById(user, String(existingOpen._id));
     }
@@ -349,7 +404,11 @@ export class OrdersService {
     }
 
     const full = await this.getById(user, String(order!._id));
-    this.events.emitToRestaurant(String(tenant.restaurantId), 'ORDER_CREATED', full);
+    this.events.emitToRestaurant(
+      String(tenant.restaurantId),
+      'ORDER_CREATED',
+      full,
+    );
     this.events.emitToRestaurant(String(tenant.restaurantId), 'TABLE_UPDATED', {
       tableId: String(table._id),
       status: TableStatus.OCCUPIED,
@@ -373,7 +432,10 @@ export class OrdersService {
       })
       .exec();
     if (!order) throw new NotFoundException('Order not found');
-    if (order.status === OrderStatus.PAID || order.status === OrderStatus.CANCELLED) {
+    if (
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.CANCELLED
+    ) {
       throw new BadRequestException('Order is closed');
     }
 
@@ -414,11 +476,15 @@ export class OrdersService {
     });
 
     const updated = await this.recalcOrder(order._id as Types.ObjectId);
-    this.events.emitToRestaurant(String(order.restaurantId), 'ORDER_ITEM_ADDED', {
-      orderId,
-      item,
-      order: updated,
-    });
+    this.events.emitToRestaurant(
+      String(order.restaurantId),
+      'ORDER_ITEM_ADDED',
+      {
+        orderId,
+        item,
+        order: updated,
+      },
+    );
     return item;
   }
 
@@ -442,11 +508,15 @@ export class OrdersService {
     }
     await this.voidItem(item, user);
     const order = await this.recalcOrder(item.orderId as Types.ObjectId);
-    this.events.emitToRestaurant(String(item.restaurantId), 'ORDER_ITEM_CANCELLED', {
-      orderId,
-      itemId,
-      order,
-    });
+    this.events.emitToRestaurant(
+      String(item.restaurantId),
+      'ORDER_ITEM_CANCELLED',
+      {
+        orderId,
+        itemId,
+        order,
+      },
+    );
     await this.audit.log({
       organizationId: user.organizationId,
       restaurantId: item.restaurantId,
@@ -526,20 +596,32 @@ export class OrdersService {
       table.status = TableStatus.FREE;
       table.currentOrderId = null;
       await table.save();
-      this.events.emitToRestaurant(String(order.restaurantId), 'TABLE_UPDATED', {
-        _id: table._id,
-        status: TableStatus.FREE,
-        currentOrderId: null,
-      });
+      this.events.emitToRestaurant(
+        String(order.restaurantId),
+        'TABLE_UPDATED',
+        {
+          _id: table._id,
+          status: TableStatus.FREE,
+          currentOrderId: null,
+        },
+      );
     }
 
-    this.events.emitToRestaurant(String(order.restaurantId), 'ORDER_CANCELLED', {
-      orderId,
-      order,
-    });
-    this.events.emitToRestaurant(String(order.restaurantId), 'KITCHEN_UPDATED', {
-      orderId,
-    });
+    this.events.emitToRestaurant(
+      String(order.restaurantId),
+      'ORDER_CANCELLED',
+      {
+        orderId,
+        order,
+      },
+    );
+    this.events.emitToRestaurant(
+      String(order.restaurantId),
+      'KITCHEN_UPDATED',
+      {
+        orderId,
+      },
+    );
     await this.audit.log({
       organizationId: user.organizationId,
       restaurantId: order.restaurantId,
@@ -565,7 +647,10 @@ export class OrdersService {
       })
       .exec();
     if (!order) throw new NotFoundException('Order not found');
-    if (order.status === OrderStatus.PAID || order.status === OrderStatus.CANCELLED) {
+    if (
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.CANCELLED
+    ) {
       throw new BadRequestException('Order is closed');
     }
 
@@ -606,7 +691,9 @@ export class OrdersService {
     } else if (existing) {
       existing.method = method as PaymentMethod;
       existing.amountTiyns = next;
-      existing.splits = [{ method: method as PaymentMethod, amountTiyns: next }];
+      existing.splits = [
+        { method: method as PaymentMethod, amountTiyns: next },
+      ];
       existing.shiftId = shift._id as Types.ObjectId;
       existing.createdBy = toObjectId(user.userId);
       await existing.save();
@@ -663,7 +750,11 @@ export class OrdersService {
    * Move dishes to another table (new or existing open order).
    * Updates kitchen tickets' table/order when items were already sent.
    */
-  async transferToTable(user: JwtPayload, orderId: string, dto: TransferOrderDto) {
+  async transferToTable(
+    user: JwtPayload,
+    orderId: string,
+    dto: TransferOrderDto,
+  ) {
     const source = await this.orderModel
       .findOne({
         _id: toObjectId(orderId),
@@ -671,7 +762,10 @@ export class OrdersService {
       })
       .exec();
     if (!source) throw new NotFoundException('Order not found');
-    if (source.status === OrderStatus.PAID || source.status === OrderStatus.CANCELLED) {
+    if (
+      source.status === OrderStatus.PAID ||
+      source.status === OrderStatus.CANCELLED
+    ) {
       throw new BadRequestException('Order is closed');
     }
 
@@ -780,8 +874,12 @@ export class OrdersService {
       .exec();
 
     for (const ko of kitchenTickets) {
-      const stay = (ko.itemIds || []).filter((id) => !movedIdSet.has(String(id)));
-      const moved = (ko.itemIds || []).filter((id) => movedIdSet.has(String(id)));
+      const stay = (ko.itemIds || []).filter(
+        (id) => !movedIdSet.has(String(id)),
+      );
+      const moved = (ko.itemIds || []).filter((id) =>
+        movedIdSet.has(String(id)),
+      );
       if (!moved.length) continue;
 
       if (!stay.length) {
@@ -817,7 +915,9 @@ export class OrdersService {
         status: { $ne: OrderItemStatus.CANCELLED },
       })
       .exec();
-    const sourceActive = sourceLeft.filter((i) => i.status !== OrderItemStatus.SERVED);
+    const sourceActive = sourceLeft.filter(
+      (i) => i.status !== OrderItemStatus.SERVED,
+    );
 
     if (!sourceLeft.length || !sourceActive.length) {
       // No remaining billable/active items — close source and free table
@@ -836,11 +936,15 @@ export class OrdersService {
           oldTable.status = TableStatus.FREE;
           oldTable.currentOrderId = null;
           await oldTable.save();
-          this.events.emitToRestaurant(String(source.restaurantId), 'TABLE_UPDATED', {
-            _id: oldTable._id,
-            status: TableStatus.FREE,
-            currentOrderId: null,
-          });
+          this.events.emitToRestaurant(
+            String(source.restaurantId),
+            'TABLE_UPDATED',
+            {
+              _id: oldTable._id,
+              status: TableStatus.FREE,
+              currentOrderId: null,
+            },
+          );
         }
       }
     }
@@ -850,15 +954,23 @@ export class OrdersService {
       status: TableStatus.OCCUPIED,
       currentOrderId: target._id,
     });
-    this.events.emitToRestaurant(String(source.restaurantId), 'ORDER_TRANSFERRED', {
-      fromOrderId: orderId,
-      toOrderId: String(target._id),
-      itemIds: [...movedIdSet],
-      targetTableId: String(targetTable._id),
-    });
-    this.events.emitToRestaurant(String(source.restaurantId), 'KITCHEN_UPDATED', {
-      orderId: String(target._id),
-    });
+    this.events.emitToRestaurant(
+      String(source.restaurantId),
+      'ORDER_TRANSFERRED',
+      {
+        fromOrderId: orderId,
+        toOrderId: String(target._id),
+        itemIds: [...movedIdSet],
+        targetTableId: String(targetTable._id),
+      },
+    );
+    this.events.emitToRestaurant(
+      String(source.restaurantId),
+      'KITCHEN_UPDATED',
+      {
+        orderId: String(target._id),
+      },
+    );
     await this.audit.log({
       organizationId: user.organizationId,
       restaurantId: source.restaurantId,
@@ -879,7 +991,11 @@ export class OrdersService {
     };
   }
 
-  async createSubOrder(user: JwtPayload, orderId: string, dto: CreateSubOrderDto) {
+  async createSubOrder(
+    user: JwtPayload,
+    orderId: string,
+    dto: CreateSubOrderDto,
+  ) {
     const order = await this.orderModel
       .findOne({
         _id: toObjectId(orderId),
@@ -887,7 +1003,10 @@ export class OrdersService {
       })
       .exec();
     if (!order) throw new NotFoundException('Order not found');
-    if (order.status === OrderStatus.PAID || order.status === OrderStatus.CANCELLED) {
+    if (
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.CANCELLED
+    ) {
       throw new BadRequestException('Order is closed');
     }
 
@@ -1022,7 +1141,9 @@ export class OrdersService {
         agent,
       };
 
-      let printJob = await this.printJobModel.findOne({ idempotencyKey }).exec();
+      let printJob = await this.printJobModel
+        .findOne({ idempotencyKey })
+        .exec();
       if (!printJob) {
         printJob = await this.printJobModel.create({
           organizationId: order.organizationId,
@@ -1109,12 +1230,17 @@ export class OrdersService {
         .exec(),
     ]);
     const servicePercent =
-      typeof restaurant?.serviceChargePercent === 'number' && restaurant.serviceChargePercent >= 0
+      typeof restaurant?.serviceChargePercent === 'number' &&
+      restaurant.serviceChargePercent >= 0
         ? restaurant.serviceChargePercent
         : SERVICE_CHARGE_PERCENT;
     const discountTiyns = order.discountTiyns ?? 0;
     const prepaidTiyns = order.prepaidTiyns ?? 0;
-    const totals = this.pricing.computeOrderTotals(items, discountTiyns, servicePercent);
+    const totals = this.pricing.computeOrderTotals(
+      items,
+      discountTiyns,
+      servicePercent,
+    );
 
     await this.orderModel
       .updateOne(
@@ -1126,7 +1252,9 @@ export class OrdersService {
             serviceChargeTiyns: totals.serviceChargeTiyns,
             totalTiyns: totals.totalTiyns,
             ...(order.prepaidTiyns == null ? { prepaidTiyns: 0 } : {}),
-            ...(order.precheckPrintedAt ? {} : { precheckPrintedAt: new Date() }),
+            ...(order.precheckPrintedAt
+              ? {}
+              : { precheckPrintedAt: new Date() }),
           },
         },
       )
@@ -1157,7 +1285,9 @@ export class OrdersService {
       ...itemLines,
       '--------------------------------',
       `Сумма: ${money(totals.subtotalTiyns)}`,
-      ...(totals.discountTiyns > 0 ? [`Скидка: −${money(totals.discountTiyns)}`] : []),
+      ...(totals.discountTiyns > 0
+        ? [`Скидка: −${money(totals.discountTiyns)}`]
+        : []),
       `Обслуживание ${servicePercent}%: ${money(totals.serviceChargeTiyns)}`,
       `Итого: ${money(totals.totalTiyns)}`,
       ...(prepaidTiyns > 0
@@ -1208,7 +1338,11 @@ export class OrdersService {
 
     const agentPayload = { jobId: String(printJob._id), ...agent };
 
-    this.events.emitToAgent(String(order.restaurantId), 'PRINT_JOB', agentPayload);
+    this.events.emitToAgent(
+      String(order.restaurantId),
+      'PRINT_JOB',
+      agentPayload,
+    );
     await this.audit.log({
       organizationId: user.organizationId,
       restaurantId: order.restaurantId,
@@ -1218,17 +1352,28 @@ export class OrdersService {
       entityId: orderId,
     });
 
-    return { ok: true, printJobId: String(printJob._id), order: await this.orderModel.findById(order._id).exec() };
+    return {
+      ok: true,
+      printJobId: String(printJob._id),
+      order: await this.orderModel.findById(order._id).exec(),
+    };
   }
 
   async list(user: JwtPayload, restaurantId?: string, status?: string) {
     const tenant = tenantFilter(user, restaurantId);
     const q: Record<string, unknown> = { ...tenant };
     if (status) {
-      const parts = status.split(',').map((s) => s.trim()).filter(Boolean);
+      const parts = status
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       q.status = parts.length > 1 ? { $in: parts } : parts[0];
     }
-    const rows = await this.orderModel.find(q).sort({ createdAt: -1 }).limit(100).exec();
+    const rows = await this.orderModel
+      .find(q)
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .exec();
     const tableIds = [...new Set(rows.map((o) => String(o.tableId)))];
     const tables = await this.tableModel
       .find({ _id: { $in: tableIds.map((id) => toObjectId(id)) } })
@@ -1247,7 +1392,11 @@ export class OrdersService {
     });
   }
 
-  async getOpenByTable(user: JwtPayload, tableId: string, restaurantId?: string) {
+  async getOpenByTable(
+    user: JwtPayload,
+    tableId: string,
+    restaurantId?: string,
+  ) {
     const tenant = tenantFilter(user, restaurantId);
     const order = await this.orderModel
       .findOne({
@@ -1290,7 +1439,9 @@ export class OrdersService {
       .exec();
     if (!order) throw new NotFoundException('Order not found');
     const items = await this.itemModel.find({ orderId: order._id }).exec();
-    const subOrders = await this.subOrderModel.find({ orderId: order._id }).exec();
+    const subOrders = await this.subOrderModel
+      .find({ orderId: order._id })
+      .exec();
     return { order, items, subOrders };
   }
 

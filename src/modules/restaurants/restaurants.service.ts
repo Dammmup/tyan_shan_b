@@ -93,7 +93,9 @@ export class RestaurantsService {
         login: dto.fiscal.login ?? cur.login ?? '',
         // An empty password means "leave the stored one alone" — the client never
         // receives it back, so it cannot echo it on save.
-        password: dto.fiscal.password ? dto.fiscal.password : (cur.password ?? ''),
+        password: dto.fiscal.password
+          ? dto.fiscal.password
+          : (cur.password ?? ''),
         cashboxUniqueNumber:
           dto.fiscal.cashboxUniqueNumber ?? cur.cashboxUniqueNumber ?? '',
         apiKey: dto.fiscal.apiKey ? dto.fiscal.apiKey : (cur.apiKey ?? ''),

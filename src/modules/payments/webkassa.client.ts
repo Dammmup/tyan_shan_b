@@ -100,7 +100,11 @@ type WebkassaEnvelope = {
   Errors?: Array<{ Text?: string; Code?: number }>;
 };
 
-function errorText(data: WebkassaEnvelope, status: number, what: string): string {
+function errorText(
+  data: WebkassaEnvelope,
+  status: number,
+  what: string,
+): string {
   const texts = (data?.Errors ?? [])
     .map((e) => (e?.Code ? `[${e.Code}] ` : '') + (e?.Text ?? ''))
     .map((t) => t.trim())
@@ -161,25 +165,35 @@ export async function webkassaCheck(params: {
   });
 
   if (!res.ok || data?.Errors?.length) {
-    return { ok: false, error: errorText(data, res.status, 'Check'), raw: data };
+    return {
+      ok: false,
+      error: errorText(data, res.status, 'Check'),
+      raw: data,
+    };
   }
 
   const d = (data?.Data ?? {}) as Record<string, unknown>;
   const cashbox = (d.Cashbox ?? {}) as Record<string, unknown>;
   const ofd = (cashbox.Ofd ?? {}) as Record<string, unknown>;
-  const taxPayer = (cashbox.TaxPayer ?? d.TaxPayer ?? {}) as Record<string, unknown>;
+  const taxPayer = (cashbox.TaxPayer ?? d.TaxPayer ?? {}) as Record<
+    string,
+    unknown
+  >;
 
   return {
     ok: true,
     checkNumber:
-      str(d.CheckNumber) ?? str(d.CheckOrderNumber) ?? params.externalCheckNumber,
+      str(d.CheckNumber) ??
+      str(d.CheckOrderNumber) ??
+      params.externalCheckNumber,
     ticketUrl: str(d.TicketUrl),
     ticketPrintUrl: str(d.TicketPrintUrl),
     shiftNumber: str(d.ShiftNumber),
     dateTime: str(d.DateTime),
     fiscalSign: str(d.FiscalSign) ?? str(d.CheckSign),
     cashboxRegistrationNumber: str(cashbox.RegistrationNumber),
-    cashboxIdentityNumber: str(cashbox.IdentityNumber) ?? str(cashbox.UniqueNumber),
+    cashboxIdentityNumber:
+      str(cashbox.IdentityNumber) ?? str(cashbox.UniqueNumber),
     ofdName: str(ofd.Name),
     taxPayerName: str(taxPayer.Name),
     taxPayerBin: str(taxPayer.Bin) ?? str(taxPayer.Iin),
@@ -193,12 +207,20 @@ export async function webkassaZReport(params: {
   token: string;
 }): Promise<WebkassaReportResult> {
   const { cfg } = params;
-  const { res, data } = await post(cfg, cfg.zReportPath || DEFAULT_PATHS.zReport, {
-    Token: params.token,
-    CashboxUniqueNumber: cfg.cashboxUniqueNumber,
-  });
+  const { res, data } = await post(
+    cfg,
+    cfg.zReportPath || DEFAULT_PATHS.zReport,
+    {
+      Token: params.token,
+      CashboxUniqueNumber: cfg.cashboxUniqueNumber,
+    },
+  );
   if (!res.ok || data?.Errors?.length) {
-    return { ok: false, error: errorText(data, res.status, 'ZReport'), raw: data };
+    return {
+      ok: false,
+      error: errorText(data, res.status, 'ZReport'),
+      raw: data,
+    };
   }
   const d = (data?.Data ?? {}) as Record<string, unknown>;
   return {
@@ -216,12 +238,20 @@ export async function webkassaXReport(params: {
   token: string;
 }): Promise<WebkassaReportResult> {
   const { cfg } = params;
-  const { res, data } = await post(cfg, cfg.xReportPath || DEFAULT_PATHS.xReport, {
-    Token: params.token,
-    CashboxUniqueNumber: cfg.cashboxUniqueNumber,
-  });
+  const { res, data } = await post(
+    cfg,
+    cfg.xReportPath || DEFAULT_PATHS.xReport,
+    {
+      Token: params.token,
+      CashboxUniqueNumber: cfg.cashboxUniqueNumber,
+    },
+  );
   if (!res.ok || data?.Errors?.length) {
-    return { ok: false, error: errorText(data, res.status, 'XReport'), raw: data };
+    return {
+      ok: false,
+      error: errorText(data, res.status, 'XReport'),
+      raw: data,
+    };
   }
   const d = (data?.Data ?? {}) as Record<string, unknown>;
   return {

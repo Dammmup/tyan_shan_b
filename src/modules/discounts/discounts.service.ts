@@ -12,9 +12,20 @@ import { tenantFilter, toObjectId } from '../../common/utils/tenant';
 import { canApplyOrderDiscount } from '../../common/role-permissions';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
-import { PricingService, SERVICE_CHARGE_PERCENT } from '../pricing/pricing.service';
-import { Order, OrderDocument, OrderItem, OrderItemDocument } from '../orders/order.schemas';
-import { Restaurant, RestaurantDocument } from '../restaurants/restaurant.schema';
+import {
+  PricingService,
+  SERVICE_CHARGE_PERCENT,
+} from '../pricing/pricing.service';
+import {
+  Order,
+  OrderDocument,
+  OrderItem,
+  OrderItemDocument,
+} from '../orders/order.schemas';
+import {
+  Restaurant,
+  RestaurantDocument,
+} from '../restaurants/restaurant.schema';
 import { Discount, DiscountDocument } from './discount.schema';
 import {
   ApplyDiscountDto,
@@ -25,10 +36,13 @@ import {
 @Injectable()
 export class DiscountsService {
   constructor(
-    @InjectModel(Discount.name) private readonly discountModel: Model<DiscountDocument>,
+    @InjectModel(Discount.name)
+    private readonly discountModel: Model<DiscountDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
-    @InjectModel(OrderItem.name) private readonly itemModel: Model<OrderItemDocument>,
-    @InjectModel(Restaurant.name) private readonly restaurantModel: Model<RestaurantDocument>,
+    @InjectModel(OrderItem.name)
+    private readonly itemModel: Model<OrderItemDocument>,
+    @InjectModel(Restaurant.name)
+    private readonly restaurantModel: Model<RestaurantDocument>,
     private readonly pricing: PricingService,
     private readonly events: EventsGateway,
     private readonly audit: AuditService,
@@ -86,17 +100,21 @@ export class DiscountsService {
       })
       .exec();
     if (!order) throw new NotFoundException('Order not found');
-    if (order.status === OrderStatus.PAID || order.status === OrderStatus.CANCELLED) {
+    if (
+      order.status === OrderStatus.PAID ||
+      order.status === OrderStatus.CANCELLED
+    ) {
       throw new BadRequestException('Order closed');
     }
 
     const items = await this.itemModel.find({ orderId: order._id }).exec();
     const { subtotalTiyns } = this.pricing.computeOrderTotals(items, 0);
-    const { discount, discountTiyns } = await this.pricing.computeDiscountAmount(
-      dto.discountId,
-      subtotalTiyns,
-      String(order.restaurantId),
-    );
+    const { discount, discountTiyns } =
+      await this.pricing.computeDiscountAmount(
+        dto.discountId,
+        subtotalTiyns,
+        String(order.restaurantId),
+      );
 
     // A fixed discount is capped by the same ceiling, measured as the share of
     // the bill it takes off — otherwise the limit is trivially bypassed by
@@ -126,21 +144,30 @@ export class DiscountsService {
       .select('serviceChargePercent')
       .exec();
     const servicePercent =
-      typeof restaurant?.serviceChargePercent === 'number' && restaurant.serviceChargePercent >= 0
+      typeof restaurant?.serviceChargePercent === 'number' &&
+      restaurant.serviceChargePercent >= 0
         ? restaurant.serviceChargePercent
         : SERVICE_CHARGE_PERCENT;
-    const totals = this.pricing.computeOrderTotals(items, discountTiyns, servicePercent);
+    const totals = this.pricing.computeOrderTotals(
+      items,
+      discountTiyns,
+      servicePercent,
+    );
     order.subtotalTiyns = totals.subtotalTiyns;
     order.serviceChargeTiyns = totals.serviceChargeTiyns;
     order.totalTiyns = totals.totalTiyns;
     await order.save();
 
-    this.events.emitToRestaurant(String(order.restaurantId), 'ORDER_DISCOUNT_APPLIED', {
-      orderId,
-      discountTiyns,
-      serviceChargeTiyns: order.serviceChargeTiyns,
-      totalTiyns: order.totalTiyns,
-    });
+    this.events.emitToRestaurant(
+      String(order.restaurantId),
+      'ORDER_DISCOUNT_APPLIED',
+      {
+        orderId,
+        discountTiyns,
+        serviceChargeTiyns: order.serviceChargeTiyns,
+        totalTiyns: order.totalTiyns,
+      },
+    );
     await this.audit.log({
       organizationId: user.organizationId,
       restaurantId: order.restaurantId,

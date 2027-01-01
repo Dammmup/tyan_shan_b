@@ -42,13 +42,19 @@ import {
 @Injectable()
 export class MenuService {
   constructor(
-    @InjectModel(Category.name) private readonly categoryModel: Model<CategoryDocument>,
-    @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
+    @InjectModel(Category.name)
+    private readonly categoryModel: Model<CategoryDocument>,
+    @InjectModel(Product.name)
+    private readonly productModel: Model<ProductDocument>,
     @InjectModel(Price.name) private readonly priceModel: Model<PriceDocument>,
-    @InjectModel(ModifierGroup.name) private readonly groupModel: Model<ModifierGroupDocument>,
-    @InjectModel(Modifier.name) private readonly modifierModel: Model<ModifierDocument>,
-    @InjectModel(Ingredient.name) private readonly ingredientModel: Model<IngredientDocument>,
-    @InjectModel(ProductRecipe.name) private readonly recipeModel: Model<ProductRecipeDocument>,
+    @InjectModel(ModifierGroup.name)
+    private readonly groupModel: Model<ModifierGroupDocument>,
+    @InjectModel(Modifier.name)
+    private readonly modifierModel: Model<ModifierDocument>,
+    @InjectModel(Ingredient.name)
+    private readonly ingredientModel: Model<IngredientDocument>,
+    @InjectModel(ProductRecipe.name)
+    private readonly recipeModel: Model<ProductRecipeDocument>,
     private readonly audit: AuditService,
   ) {}
 
@@ -97,7 +103,9 @@ export class MenuService {
       basePriceTiyns: Math.trunc(dto.basePriceTiyns),
       productionCenter: dto.productionCenter,
       description: dto.description,
-      modifierGroupIds: (dto.modifierGroupIds ?? []).map((id) => toObjectId(id)),
+      modifierGroupIds: (dto.modifierGroupIds ?? []).map((id) =>
+        toObjectId(id),
+      ),
       trackStock: dto.trackStock ?? false,
       stockQty: Math.max(0, Math.trunc(dto.stockQty ?? 0)),
       ...tenant,
@@ -114,14 +122,20 @@ export class MenuService {
     return doc;
   }
 
-  async listProducts(user: JwtPayload, restaurantId?: string, categoryId?: string) {
+  async listProducts(
+    user: JwtPayload,
+    restaurantId?: string,
+    categoryId?: string,
+  ) {
     const tenant = tenantFilter(user, restaurantId);
     const q: Record<string, unknown> = { ...tenant, isActive: true };
     if (categoryId) q.categoryId = toObjectId(categoryId);
     const rows = await this.productModel.find(q).sort({ name: 1 }).exec();
 
     const groupIds = [
-      ...new Set(rows.flatMap((p) => (p.modifierGroupIds || []).map((id) => String(id)))),
+      ...new Set(
+        rows.flatMap((p) => (p.modifierGroupIds || []).map((id) => String(id))),
+      ),
     ];
     const groups = groupIds.length
       ? await this.groupModel
@@ -181,7 +195,8 @@ export class MenuService {
       .exec();
     if (!doc) throw new NotFoundException('Product not found');
     if (dto.name) doc.name = dto.name;
-    if (dto.categoryId !== undefined) doc.categoryId = toObjectId(dto.categoryId);
+    if (dto.categoryId !== undefined)
+      doc.categoryId = toObjectId(dto.categoryId);
     if (dto.basePriceTiyns !== undefined) {
       doc.basePriceTiyns = Math.trunc(dto.basePriceTiyns);
     }
@@ -191,7 +206,8 @@ export class MenuService {
       doc.modifierGroupIds = dto.modifierGroupIds.map((gid) => toObjectId(gid));
     }
     if (dto.trackStock !== undefined) doc.trackStock = dto.trackStock;
-    if (dto.stockQty !== undefined) doc.stockQty = Math.max(0, Math.trunc(dto.stockQty));
+    if (dto.stockQty !== undefined)
+      doc.stockQty = Math.max(0, Math.trunc(dto.stockQty));
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
@@ -313,7 +329,11 @@ export class MenuService {
     return this.modifierModel.find(q).exec();
   }
 
-  async updateModifierGroup(user: JwtPayload, id: string, dto: UpdateModifierGroupDto) {
+  async updateModifierGroup(
+    user: JwtPayload,
+    id: string,
+    dto: UpdateModifierGroupDto,
+  ) {
     const doc = await this.groupModel
       .findOne({
         _id: toObjectId(id),
@@ -343,7 +363,8 @@ export class MenuService {
       .exec();
     if (!doc) throw new NotFoundException('Modifier not found');
     if (dto.name !== undefined) doc.name = dto.name;
-    if (dto.priceTiyns !== undefined) doc.priceTiyns = Math.trunc(dto.priceTiyns);
+    if (dto.priceTiyns !== undefined)
+      doc.priceTiyns = Math.trunc(dto.priceTiyns);
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
@@ -372,7 +393,11 @@ export class MenuService {
       .exec();
   }
 
-  async updateIngredient(user: JwtPayload, id: string, dto: UpdateIngredientDto) {
+  async updateIngredient(
+    user: JwtPayload,
+    id: string,
+    dto: UpdateIngredientDto,
+  ) {
     const doc = await this.ingredientModel
       .findOne({
         _id: toObjectId(id),
@@ -382,13 +407,18 @@ export class MenuService {
     if (!doc) throw new NotFoundException('Ingredient not found');
     if (dto.name !== undefined) doc.name = dto.name;
     if (dto.unit !== undefined) doc.unit = dto.unit;
-    if (dto.stockQty !== undefined) doc.stockQty = Math.max(0, Number(dto.stockQty));
+    if (dto.stockQty !== undefined)
+      doc.stockQty = Math.max(0, Number(dto.stockQty));
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
   }
 
-  async adjustIngredientStock(user: JwtPayload, id: string, dto: AdjustIngredientStockDto) {
+  async adjustIngredientStock(
+    user: JwtPayload,
+    id: string,
+    dto: AdjustIngredientStockDto,
+  ) {
     const doc = await this.ingredientModel
       .findOne({
         _id: toObjectId(id),
@@ -414,7 +444,11 @@ export class MenuService {
     return this.updateIngredient(user, id, { isActive: false });
   }
 
-  async upsertRecipe(user: JwtPayload, productId: string, dto: UpsertRecipeDto) {
+  async upsertRecipe(
+    user: JwtPayload,
+    productId: string,
+    dto: UpsertRecipeDto,
+  ) {
     const product = await this.productModel
       .findOne({
         _id: toObjectId(productId),

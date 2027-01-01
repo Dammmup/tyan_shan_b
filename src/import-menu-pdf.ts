@@ -56,7 +56,9 @@ async function main() {
     JSON.stringify(payload, null, 2),
     'utf8',
   );
-  console.log(`Curated menu: ${payload.total} dishes / ${payload.categories.length} categories`);
+  console.log(
+    `Curated menu: ${payload.total} dishes / ${payload.categories.length} categories`,
+  );
 
   await mongoose.connect(uri);
   const Organization = mongoose.model('Organization', OrganizationSchema);
@@ -65,14 +67,21 @@ async function main() {
   const Product = mongoose.model('Product', ProductSchema);
 
   const org = await Organization.findOne({ name: 'Tyan Shan Demo' }).exec();
-  if (!org) throw new Error('Organization "Tyan Shan Demo" not found. Run npm run seed first.');
-  const restaurant = await Restaurant.findOne({ organizationId: org._id }).exec();
+  if (!org)
+    throw new Error(
+      'Organization "Tyan Shan Demo" not found. Run npm run seed first.',
+    );
+  const restaurant = await Restaurant.findOne({
+    organizationId: org._id,
+  }).exec();
   if (!restaurant) throw new Error('Restaurant not found');
 
   // Always replace menu for curated import so broken PDF names disappear
   const wipe = process.env.WIPE_MENU !== '0';
   if (wipe) {
-    const delProducts = await Product.deleteMany({ restaurantId: restaurant._id });
+    const delProducts = await Product.deleteMany({
+      restaurantId: restaurant._id,
+    });
     const delCats = await Category.deleteMany({ restaurantId: restaurant._id });
     console.log(
       `Removed old menu: products=${delProducts.deletedCount}, categories=${delCats.deletedCount}`,

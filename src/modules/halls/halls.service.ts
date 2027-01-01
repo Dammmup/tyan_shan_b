@@ -3,7 +3,11 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { OrderStatus, TableStatus } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
-import { resolveRestaurantId, tenantFilter, toObjectId } from '../../common/utils/tenant';
+import {
+  resolveRestaurantId,
+  tenantFilter,
+  toObjectId,
+} from '../../common/utils/tenant';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
 import { Order, OrderDocument } from '../orders/order.schemas';
@@ -46,12 +50,18 @@ export class HallsService {
 
   listHalls(user: JwtPayload, restaurantId?: string) {
     const tenant = tenantFilter(user, restaurantId);
-    return this.hallModel.find({ ...tenant, isActive: true }).sort({ sortOrder: 1 }).exec();
+    return this.hallModel
+      .find({ ...tenant, isActive: true })
+      .sort({ sortOrder: 1 })
+      .exec();
   }
 
   async updateHall(user: JwtPayload, id: string, dto: UpdateHallDto) {
     const doc = await this.hallModel
-      .findOne({ _id: toObjectId(id), organizationId: toObjectId(user.organizationId) })
+      .findOne({
+        _id: toObjectId(id),
+        organizationId: toObjectId(user.organizationId),
+      })
       .exec();
     if (!doc) throw new NotFoundException('Hall not found');
     if (dto.name) doc.name = dto.name;
@@ -64,7 +74,10 @@ export class HallsService {
   async createTable(user: JwtPayload, dto: CreateTableDto) {
     const hall = await this.hallModel.findById(dto.hallId).exec();
     if (!hall) throw new NotFoundException('Hall not found');
-    const rid = resolveRestaurantId(user, dto.restaurantId ?? String(hall.restaurantId));
+    const rid = resolveRestaurantId(
+      user,
+      dto.restaurantId ?? String(hall.restaurantId),
+    );
     if (String(hall.restaurantId) !== rid) {
       throw new NotFoundException('Hall not in restaurant');
     }
@@ -127,7 +140,10 @@ export class HallsService {
 
   async updateTable(user: JwtPayload, id: string, dto: UpdateTableDto) {
     const doc = await this.tableModel
-      .findOne({ _id: toObjectId(id), organizationId: toObjectId(user.organizationId) })
+      .findOne({
+        _id: toObjectId(id),
+        organizationId: toObjectId(user.organizationId),
+      })
       .exec();
     if (!doc) throw new NotFoundException('Table not found');
     if (dto.name) doc.name = dto.name;
@@ -139,7 +155,11 @@ export class HallsService {
     if (dto.status) doc.status = dto.status;
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
-    this.events.emitToRestaurant(String(doc.restaurantId), 'TABLE_UPDATED', doc);
+    this.events.emitToRestaurant(
+      String(doc.restaurantId),
+      'TABLE_UPDATED',
+      doc,
+    );
     return doc;
   }
 }

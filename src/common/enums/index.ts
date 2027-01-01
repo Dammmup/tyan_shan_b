@@ -60,10 +60,7 @@ export const PRODUCTION_CENTER_VALUES: ProductionCenter[] = [
 export function normalizeProductionCenter(
   value?: string | null,
 ): ProductionCenter {
-  if (
-    value &&
-    (PRODUCTION_CENTER_VALUES as string[]).includes(value)
-  ) {
+  if (value && (PRODUCTION_CENTER_VALUES as string[]).includes(value)) {
     return value as ProductionCenter;
   }
   return ProductionCenter.KITCHEN;

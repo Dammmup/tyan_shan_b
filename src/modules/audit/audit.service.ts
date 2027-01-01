@@ -6,7 +6,8 @@ import { AuditLog, AuditLogDocument } from './audit-log.schema';
 @Injectable()
 export class AuditService {
   constructor(
-    @InjectModel(AuditLog.name) private readonly auditModel: Model<AuditLogDocument>,
+    @InjectModel(AuditLog.name)
+    private readonly auditModel: Model<AuditLogDocument>,
   ) {}
 
   async log(params: {

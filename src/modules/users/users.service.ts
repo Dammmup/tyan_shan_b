@@ -168,7 +168,10 @@ export class UsersService {
   }
 
   private async sanitizeWithRole(doc: UserDocument) {
-    const role = await this.roleModel.findById(doc.roleId).select('name').exec();
+    const role = await this.roleModel
+      .findById(doc.roleId)
+      .select('name')
+      .exec();
     return this.sanitize(doc, role?.name ?? null);
   }
 

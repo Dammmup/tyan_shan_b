@@ -28,7 +28,8 @@ export class ShiftsService {
     @InjectModel(Shift.name) private readonly shiftModel: Model<ShiftDocument>,
     @InjectModel(CashOperation.name)
     private readonly cashModel: Model<CashOperationDocument>,
-    @InjectModel(Payment.name) private readonly paymentModel: Model<PaymentDocument>,
+    @InjectModel(Payment.name)
+    private readonly paymentModel: Model<PaymentDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
     @InjectModel(Table.name) private readonly tableModel: Model<TableDocument>,
     private readonly audit: AuditService,
@@ -124,9 +125,11 @@ export class ShiftsService {
     return shift;
   }
 
-  async   current(user: JwtPayload, restaurantId?: string) {
+  async current(user: JwtPayload, restaurantId?: string) {
     const tenant = tenantFilter(user, restaurantId);
-    return this.shiftModel.findOne({ ...tenant, status: ShiftStatus.OPEN }).exec();
+    return this.shiftModel
+      .findOne({ ...tenant, status: ShiftStatus.OPEN })
+      .exec();
   }
 
   list(user: JwtPayload, restaurantId?: string, limit = 20) {
@@ -159,7 +162,10 @@ export class ShiftsService {
 
     // Money taken but never accepted by the OFD is money the state has not been
     // told about. Closing over it would bake the gap into the Z-report.
-    const unsent = await this.fiscal.unsentReceipts(shift.restaurantId, shift._id);
+    const unsent = await this.fiscal.unsentReceipts(
+      shift.restaurantId,
+      shift._id,
+    );
     if (unsent.length) {
       throw new BadRequestException(
         `Смену нельзя закрыть: ${unsent.length} чек(ов) не ушли в ОФД. Повторите отправку на экране кассы.`,
@@ -168,7 +174,9 @@ export class ShiftsService {
 
     // Prepayments are Payment rows too, so this already covers deposits taken
     // in cash; SPLIT rows are expanded into their real tender parts.
-    const payments = await this.paymentModel.find({ shiftId: shift._id }).exec();
+    const payments = await this.paymentModel
+      .find({ shiftId: shift._id })
+      .exec();
     const cashSales = cashTotalTiyns(payments);
 
     const ops = await this.cashModel.find({ shiftId: shift._id }).exec();

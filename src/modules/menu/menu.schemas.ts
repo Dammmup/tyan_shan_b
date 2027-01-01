@@ -1,6 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { ProductAvailability, ProductionCenter, PRODUCTION_CENTER_VALUES } from '../../common/enums';
+import {
+  ProductAvailability,
+  ProductionCenter,
+  PRODUCTION_CENTER_VALUES,
+} from '../../common/enums';
 
 export type CategoryDocument = HydratedDocument<Category>;
 export type ProductDocument = HydratedDocument<Product>;
@@ -13,10 +17,20 @@ export class Category {
   @Prop({ required: true, trim: true })
   name!: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ default: 0 })
@@ -36,17 +50,31 @@ export class Product {
   @Prop({ type: Types.ObjectId, ref: 'Category', required: true, index: true })
   categoryId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   /** Base price in tiyns (fallback if no Price row). */
   @Prop({ required: true, min: 0 })
   basePriceTiyns!: number;
 
-  @Prop({ type: String, enum: PRODUCTION_CENTER_VALUES, default: ProductionCenter.KITCHEN })
+  @Prop({
+    type: String,
+    enum: PRODUCTION_CENTER_VALUES,
+    default: ProductionCenter.KITCHEN,
+  })
   productionCenter!: ProductionCenter;
 
   @Prop({
@@ -81,10 +109,20 @@ export class Price {
   @Prop({ type: Types.ObjectId, ref: 'Product', required: true, index: true })
   productId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   /** Optional hall-specific or channel price. */
@@ -110,10 +148,20 @@ export class ModifierGroup {
   @Prop({ required: true, trim: true })
   name!: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ default: false })
@@ -136,13 +184,28 @@ export class Modifier {
   @Prop({ required: true, trim: true })
   name!: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'ModifierGroup', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'ModifierGroup',
+    required: true,
+    index: true,
+  })
   groupId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   /** Extra price in tiyns. */
@@ -170,10 +233,20 @@ export class Ingredient {
   @Prop({ default: 0, min: 0 })
   stockQty!: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ default: true })
@@ -196,13 +269,29 @@ export const RecipeLineSchema = SchemaFactory.createForClass(RecipeLine);
 
 @Schema({ timestamps: true, collection: 'product_recipes' })
 export class ProductRecipe {
-  @Prop({ type: Types.ObjectId, ref: 'Product', required: true, unique: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Product',
+    required: true,
+    unique: true,
+    index: true,
+  })
   productId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Organization', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Restaurant', required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Restaurant',
+    required: true,
+    index: true,
+  })
   restaurantId!: Types.ObjectId;
 
   @Prop({ type: [RecipeLineSchema], default: [] })
@@ -210,4 +299,3 @@ export class ProductRecipe {
 }
 
 export const ProductRecipeSchema = SchemaFactory.createForClass(ProductRecipe);
-

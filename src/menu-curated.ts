@@ -80,7 +80,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Капрезе',
-          description: 'Лёгкая закуска из помидоров, моцареллы, рукколы и соуса песто.',
+          description:
+            'Лёгкая закуска из помидоров, моцареллы, рукколы и соуса песто.',
           priceTenge: 3150,
           productionCenter: 'COLD',
         },
@@ -93,7 +94,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Баклажаны Тянь-Шань',
-          description: 'Слайсы обжаренных баклажанов, заправленные фирменным соусом.',
+          description:
+            'Слайсы обжаренных баклажанов, заправленные фирменным соусом.',
           priceTenge: 2590,
           productionCenter: 'COLD',
         },
@@ -113,7 +115,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Фунчоза',
-          description: 'Фунчоза с болгарским перцем, морковью и свежими огурцами.',
+          description:
+            'Фунчоза с болгарским перцем, морковью и свежими огурцами.',
           priceTenge: 2290,
           productionCenter: 'COLD',
         },
@@ -125,7 +128,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Картофельный салат',
-          description: 'Картофельная соломка альденте с овощами в специальной заправке.',
+          description:
+            'Картофельная соломка альденте с овощами в специальной заправке.',
           priceTenge: 2350,
           productionCenter: 'COLD',
         },
@@ -145,7 +149,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Ачичук',
-          description: 'Свежие помидоры, болгарский перец и лук, заправленные растительным маслом.',
+          description:
+            'Свежие помидоры, болгарский перец и лук, заправленные растительным маслом.',
           priceTenge: 2290,
           productionCenter: 'COLD',
         },
@@ -164,7 +169,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Овощи по-домашнему',
-          description: 'Свежие огурцы и помидоры, заправленные растительным маслом.',
+          description:
+            'Свежие огурцы и помидоры, заправленные растительным маслом.',
           priceTenge: 1890,
           productionCenter: 'COLD',
         },
@@ -194,13 +200,15 @@ export const CURATED_MENU = {
         },
         {
           name: 'Баклажаны хрустящие',
-          description: 'Обжаренные до золотистой корочки баклажаны с хрустящей текстурой.',
+          description:
+            'Обжаренные до золотистой корочки баклажаны с хрустящей текстурой.',
           priceTenge: 2890,
           productionCenter: 'COLD',
         },
         {
           name: 'Фаршированные дольки баклажана',
-          description: 'Слайсы баклажана с мясной прослойкой в кляре, приготовленные во фритюре.',
+          description:
+            'Слайсы баклажана с мясной прослойкой в кляре, приготовленные во фритюре.',
           priceTenge: 2590,
           productionCenter: 'COLD',
         },
@@ -249,7 +257,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Пампушки жареные',
-          description: 'Золотистые хрустящие жареные пампушки с мягкой серединой.',
+          description:
+            'Золотистые хрустящие жареные пампушки с мягкой серединой.',
           priceTenge: 250,
           productionCenter: 'KITCHEN',
         },
@@ -346,25 +355,29 @@ export const CURATED_MENU = {
         },
         {
           name: 'Пицца с курицей',
-          description: 'Курица, моцарелла и свежие травы на тонком хрустящем тесте.',
+          description:
+            'Курица, моцарелла и свежие травы на тонком хрустящем тесте.',
           priceTenge: 2790,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Пицца «4 сезона»',
-          description: 'Грибы, помидоры, курица и салями под моцареллой и томатным соусом.',
+          description:
+            'Грибы, помидоры, курица и салями под моцареллой и томатным соусом.',
           priceTenge: 2890,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Пицца «Пепперони»',
-          description: 'Пикантная салями, моцарелла и томатный соус на тонком тесте.',
+          description:
+            'Пикантная салями, моцарелла и томатный соус на тонком тесте.',
           priceTenge: 2590,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Пицца с фаршем',
-          description: 'Мясной фарш, болгарский перец, моцарелла и томатный соус.',
+          description:
+            'Мясной фарш, болгарский перец, моцарелла и томатный соус.',
           priceTenge: 2890,
           productionCenter: 'KITCHEN',
         },
@@ -376,7 +389,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Пицца Тянь-Шань',
-          description: 'Фирменная пицца «чебурек + пицца». Начинка: отварная курица или лосось.',
+          description:
+            'Фирменная пицца «чебурек + пицца». Начинка: отварная курица или лосось.',
           priceTenge: 3090,
           productionCenter: 'KITCHEN',
         },
@@ -426,13 +440,15 @@ export const CURATED_MENU = {
         },
         {
           name: 'Захвито',
-          description: 'Говядина, фунчоза и древесные грибы в ароматном бульоне.',
+          description:
+            'Говядина, фунчоза и древесные грибы в ароматном бульоне.',
           priceTenge: 2590,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Мампар',
-          description: 'Среднеазиатское блюдо с кусочками теста, говядиной и овощами в бульоне.',
+          description:
+            'Среднеазиатское блюдо с кусочками теста, говядиной и овощами в бульоне.',
           priceTenge: 2290,
           productionCenter: 'KITCHEN',
         },
@@ -472,7 +488,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Пельмени с мясом',
-          description: 'Фирменные пельмени с сочной начинкой из рубленого мяса.',
+          description:
+            'Фирменные пельмени с сочной начинкой из рубленого мяса.',
           priceTenge: 1890,
           productionCenter: 'KITCHEN',
         },
@@ -503,7 +520,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Манты с мясом',
-          description: 'Сочные манты с мясной начинкой, приготовленные на пару.',
+          description:
+            'Сочные манты с мясной начинкой, приготовленные на пару.',
           priceTenge: 490,
           productionCenter: 'KITCHEN',
         },
@@ -527,13 +545,15 @@ export const CURATED_MENU = {
         },
         {
           name: 'Паста «Альфредо» с курицей и грибами',
-          description: 'Паста в сливочном соусе с курицей, грибами и пармезаном.',
+          description:
+            'Паста в сливочном соусе с курицей, грибами и пармезаном.',
           priceTenge: 2290,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Спагетти «Болоньезе»',
-          description: 'Классические спагетти с мясным соусом из говяжьего фарша и томатов.',
+          description:
+            'Классические спагетти с мясным соусом из говяжьего фарша и томатов.',
           priceTenge: 2590,
           productionCenter: 'KITCHEN',
         },
@@ -545,25 +565,29 @@ export const CURATED_MENU = {
       items: [
         {
           name: 'Бараньи рёбрышки в кляре с чесноком',
-          description: 'Хрустящие бараньи рёбрышки в кляре с ароматом свежего чеснока.',
+          description:
+            'Хрустящие бараньи рёбрышки в кляре с ароматом свежего чеснока.',
           priceTenge: 3050,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Бараньи лытки',
-          description: 'Бараньи лытки, томлёные со специями, овощами и травами.',
+          description:
+            'Бараньи лытки, томлёные со специями, овощами и травами.',
           priceTenge: 3990,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Жарено-тушёные бараньи рёбрышки',
-          description: 'Бараньи рёбрышки, тушёные с перцем и древесными грибами.',
+          description:
+            'Бараньи рёбрышки, тушёные с перцем и древесными грибами.',
           priceTenge: 3190,
           productionCenter: 'KITCHEN',
         },
         {
           name: 'Бараньи рёбрышки на сковороде',
-          description: 'Бараньи рёбрышки на сковороде с перцем и древесными грибами.',
+          description:
+            'Бараньи рёбрышки на сковороде с перцем и древесными грибами.',
           priceTenge: 3490,
           productionCenter: 'KITCHEN',
         },
@@ -606,7 +630,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Курица кусочками с перцем',
-          description: 'Кусочки курицы, обжаренные с болгарским перцем и специями.',
+          description:
+            'Кусочки курицы, обжаренные с болгарским перцем и специями.',
           priceTenge: 2890,
           productionCenter: 'KITCHEN',
         },
@@ -752,8 +777,7 @@ export const CURATED_MENU = {
         },
         {
           name: 'Мясо с грибами',
-          description:
-            'Маринованная говядина в воке с шампиньонами и перцем.',
+          description: 'Маринованная говядина в воке с шампиньонами и перцем.',
           priceTenge: 3350,
           productionCenter: 'KITCHEN',
         },
@@ -777,7 +801,8 @@ export const CURATED_MENU = {
         },
         {
           name: 'Мясное фри с перцем',
-          description: 'Говядина соломкой и свежий перец, обжаренные до мягкости.',
+          description:
+            'Говядина соломкой и свежий перец, обжаренные до мягкости.',
           priceTenge: 3150,
           productionCenter: 'KITCHEN',
         },
@@ -1174,4 +1199,7 @@ export const CURATED_MENU = {
   ],
 };
 
-CURATED_MENU.total = CURATED_MENU.categories.reduce((s, c) => s + c.items.length, 0);
+CURATED_MENU.total = CURATED_MENU.categories.reduce(
+  (s, c) => s + c.items.length,
+  0,
+);

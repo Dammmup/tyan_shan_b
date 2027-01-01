@@ -31,13 +31,17 @@ export class CreatePaymentDto {
   @IsEnum(PaymentMethod)
   method!: PaymentMethod;
 
-  @ApiProperty({ description: 'Amount credited to the check in tiyns (must equal the remaining due)' })
+  @ApiProperty({
+    description:
+      'Amount credited to the check in tiyns (must equal the remaining due)',
+  })
   @IsInt()
   @Min(0)
   amountTiyns!: number;
 
   @ApiPropertyOptional({
-    description: 'Cash handed over by the guest in tiyns; the change is derived from it',
+    description:
+      'Cash handed over by the guest in tiyns; the change is derived from it',
   })
   @IsOptional()
   @IsInt()

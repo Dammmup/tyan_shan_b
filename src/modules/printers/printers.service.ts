@@ -16,8 +16,10 @@ import { CreatePrinterDto, UpdatePrinterDto } from './printers.dto';
 @Injectable()
 export class PrintersService {
   constructor(
-    @InjectModel(Printer.name) private readonly printerModel: Model<PrinterDocument>,
-    @InjectModel(PrintJob.name) private readonly jobModel: Model<PrintJobDocument>,
+    @InjectModel(Printer.name)
+    private readonly printerModel: Model<PrinterDocument>,
+    @InjectModel(PrintJob.name)
+    private readonly jobModel: Model<PrintJobDocument>,
     private readonly events: EventsGateway,
   ) {}
 
@@ -36,7 +38,10 @@ export class PrintersService {
 
   list(user: JwtPayload, restaurantId?: string) {
     const tenant = tenantFilter(user, restaurantId);
-    return this.printerModel.find({ ...tenant }).sort({ name: 1 }).exec();
+    return this.printerModel
+      .find({ ...tenant })
+      .sort({ name: 1 })
+      .exec();
   }
 
   async update(user: JwtPayload, id: string, dto: UpdatePrinterDto) {
@@ -48,10 +53,12 @@ export class PrintersService {
       .exec();
     if (!doc) throw new NotFoundException('Printer not found');
     if (dto.name) doc.name = dto.name;
-    if (dto.connectionString !== undefined) doc.connectionString = dto.connectionString;
+    if (dto.connectionString !== undefined)
+      doc.connectionString = dto.connectionString;
     if (dto.ip !== undefined) doc.ip = dto.ip;
     if (dto.port !== undefined) doc.port = dto.port;
-    if (dto.productionCenter !== undefined) doc.productionCenter = dto.productionCenter;
+    if (dto.productionCenter !== undefined)
+      doc.productionCenter = dto.productionCenter;
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
@@ -106,9 +113,13 @@ export class PrintersService {
     job.status = PrintJobStatus.ACKED;
     job.ackedAt = new Date();
     await job.save();
-    this.events.emitToRestaurant(String(job.restaurantId), 'PRINTER_JOB_ACKED', {
-      jobId: id,
-    });
+    this.events.emitToRestaurant(
+      String(job.restaurantId),
+      'PRINTER_JOB_ACKED',
+      {
+        jobId: id,
+      },
+    );
     return job;
   }
 }
