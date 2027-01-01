@@ -71,14 +71,12 @@ ui.main(async () => {
 
   await control.pause('update');
   let copy = null;
-  let done = [];
   try {
     if (!(await isEmpty())) {
       ui.say('Делаю копию базы перед обновлением...');
       copy = await backupLocal('before-update');
       ui.ok(`Копия сделана и проверена: ${copy.name}`);
-      done = await migrate();
-      for (const about of done) ui.ok(`Данные обновлены: ${about}`);
+      for (const about of await migrate()) ui.ok(`Данные обновлены: ${about}`);
     }
     if (before && !sameVersion) keepOldAssets(before.version, env.APP_DIR);
     fs.copyFileSync(path.join(__dirname, 'launcher.js'), env.at('launcher.js'));
@@ -119,7 +117,8 @@ ui.main(async () => {
 
   ui.warn(`Версия ${version} не запустилась, возвращаю ${before.version}`);
   await control.pause('rollback');
-  if (copy && done.length) await putBack(copy);
+  // The server may have changed the data itself while it was starting.
+  if (copy) await putBack(copy);
   env.writeJson(PATHS.current, before);
   control.resume();
   const back = await control.waitHealthy({

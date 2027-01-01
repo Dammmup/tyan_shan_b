@@ -88,8 +88,11 @@ ui.main(async () => {
   ui.ok(`База восстановлена на ${ui.when(copy.at)}`);
 
   if (!env.currentVersion()) return 0;
-  if (!(await control.waitHealthy()))
-    throw new Error('Сервер не отвечает, откройте «Проверить состояние»');
+  if (!(await control.waitHealthy({ seconds: 180 }))) {
+    throw new Error(
+      'Сервер не отвечает с этими данными. Вернуть как было: этот же пункт, копия «перед восстановлением»',
+    );
+  }
   ui.ok('Сервер работает. Сотрудникам нужно войти заново');
   return 0;
 });

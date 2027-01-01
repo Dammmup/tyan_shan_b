@@ -1,7 +1,8 @@
 'use strict';
 /**
  * Bring the data up to the code: runs the scripts from migrations.json, in
- * order, each one once. What has run is remembered inside the database itself,
+ * order, each one once. A listed script that this version does not have is
+ * skipped: later versions bring old data up to date themselves when they start. What has run is remembered inside the database itself,
  * so restoring an old copy or moving data from the cloud runs them again.
  */
 const { createHash } = require('node:crypto');
@@ -71,6 +72,7 @@ async function pending(appDir = env.APP_DIR, uri = env.appUri()) {
       ]),
     );
     return steps
+      .filter((step) => fs.existsSync(path.join(dist, step.script)))
       .map((step) => ({ ...step, dist, fingerprint: fingerprint(dist, step) }))
       .filter((step) => done.get(step.id) !== step.fingerprint);
   });

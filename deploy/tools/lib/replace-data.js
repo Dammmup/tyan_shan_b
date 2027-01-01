@@ -10,11 +10,13 @@ async function isEmpty() {
   );
 }
 
+const clearData = () =>
+  withClient(env.adminUri(), (c) => c.db(env.DB_NAME).dropDatabase());
+
 async function replaceData(file, fromDb = env.DB_NAME) {
-  const uri = env.adminUri();
   // Dropped as a whole: collections missing from the archive must not survive.
-  await withClient(uri, (c) => c.db(env.DB_NAME).dropDatabase());
-  await restore(uri, file, fromDb, env.DB_NAME);
+  await clearData();
+  await restore(env.adminUri(), file, fromDb, env.DB_NAME);
 }
 
-module.exports = { isEmpty, replaceData };
+module.exports = { clearData, isEmpty, replaceData };

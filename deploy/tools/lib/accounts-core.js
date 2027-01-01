@@ -12,7 +12,7 @@ const ui = require('./ui');
 
 const bcrypt = env.serverRequire('bcrypt');
 const DEMO_PASSWORD = 'password123';
-const DEMO_PINS = ['1111', '2222', '3333', '4444'];
+const DEMO_PINS = ['1111', '2222', '3333', '4444', '0000', '1234'];
 const MIN_PASSWORD = 10;
 
 function model(connection, name, file) {
@@ -171,7 +171,7 @@ async function demoAccounts({ User, Role }) {
       Boolean(u.passwordHash) &&
       (await bcrypt.compare(DEMO_PASSWORD, u.passwordHash));
     let pin = null;
-    if (u.pinHash && /@demo\.kz$/i.test(u.email)) {
+    if (u.pinHash) {
       for (const p of DEMO_PINS)
         if (await bcrypt.compare(p, u.pinHash)) pin = p;
     }
@@ -188,17 +188,14 @@ async function demoAccounts({ User, Role }) {
   return out;
 }
 
-async function setPassword(User, id, password) {
-  await User.updateOne(
-    { _id: id },
-    // Signs the account out everywhere.
-    {
-      $set: {
-        passwordHash: await bcrypt.hash(password, 10),
-        refreshTokens: [],
-      },
-    },
-  );
+/** Set a new password and sign the account out on every device. */
+async function setPassword({ User, connection }, id, password) {
+  const change = {
+    $set: { passwordHash: await bcrypt.hash(password, 10), refreshTokens: [] },
+  };
+  if (User.schema.path('tokenVersion')) change.$inc = { tokenVersion: 1 };
+  await User.updateOne({ _id: id }, change);
+  await connection.collection('auth_sessions').deleteMany({ userId: id });
 }
 
 /** Replace demo passwords, asking for new ones where people need them. */
@@ -217,18 +214,10 @@ async function closeDemoAccounts() {
     for (const a of found.filter((x) => x.password)) {
       if (['OWNER', 'ADMIN', 'MANAGER'].includes(a.role)) {
         ui.say(`\nНовый пароль для входа ${a.email}.`);
-        await setPassword(
-          models.User,
-          a.id,
-          await askPassword('Новый пароль:'),
-        );
+        await setPassword(models, a.id, await askPassword('Новый пароль:'));
       } else {
         // Staff sign in with a PIN, the password behind it is not used.
-        await setPassword(
-          models.User,
-          a.id,
-          randomBytes(24).toString('base64url'),
-        );
+        await setPassword(models, a.id, randomBytes(24).toString('base64url'));
       }
     }
     ui.ok('Демо-пароли больше не действуют');
@@ -243,7 +232,8 @@ async function closeDemoAccounts() {
 
 /** Forgotten password of an owner or administrator. */
 async function resetPassword() {
-  await withModels(async ({ User, Role }) => {
+  await withModels(async (models) => {
+    const { User, Role } = models;
     const roles = await Role.find({ name: { $in: ['OWNER', 'ADMIN'] } }).lean();
     const users = await User.find({
       roleId: { $in: roles.map((r) => r._id) },
@@ -260,7 +250,7 @@ async function resetPassword() {
       ),
     );
     await setPassword(
-      User,
+      models,
       users[n - 1]._id,
       await askPassword('Новый пароль:'),
     );

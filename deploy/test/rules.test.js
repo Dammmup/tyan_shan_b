@@ -1,5 +1,5 @@
 'use strict';
-/** node --test deploy/test/ : rules that decide what is kept and what is shown. */
+/** node --test deploy/test/rules.test.js : rules that decide what is kept and what is shown. */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { toDelete } = require('../tools/lib/retention');

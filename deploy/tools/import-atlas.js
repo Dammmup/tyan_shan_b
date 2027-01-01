@@ -25,7 +25,7 @@ const {
   total,
   withClient,
 } = require('./lib/mongo');
-const { isEmpty, replaceData } = require('./lib/replace-data');
+const { clearData, isEmpty, replaceData } = require('./lib/replace-data');
 const control = require('./lib/server-control');
 const ui = require('./lib/ui');
 
@@ -202,6 +202,18 @@ ui.main(async () => {
       );
     }
     for (const about of await migrate()) ui.ok(`Данные обновлены: ${about}`);
+
+    // The server brings old data up to date while it starts, so a start that
+    // works is part of the move.
+    if (env.currentVersion()) {
+      control.resume();
+      ui.say('Запускаю сервер с новыми данными...');
+      if (!(await control.waitHealthy({ seconds: 180 }))) {
+        await control.pause('import-undo');
+        throw new Error('Сервер не запустился с этими данными, журнал в logs');
+      }
+      ui.ok('Сервер работает с перенесёнными данными');
+    }
     env.writeJson(env.PATHS.importState, {
       at: new Date().toISOString(),
       from: maskUri(typed),
@@ -209,8 +221,9 @@ ui.main(async () => {
     });
   } catch (err) {
     if (safety) await replaceData(safety.file);
+    else await clearData();
     throw new Error(
-      `${err.message}. Перенос отменён${safety ? ', на компьютере прежние данные' : ''}`,
+      `${err.message}. Перенос отменён, на компьютере всё как было до него`,
     );
   } finally {
     control.resume();
@@ -237,12 +250,5 @@ ui.main(async () => {
     }
   }
 
-  if (env.currentVersion()) {
-    if (!(await control.waitHealthy()))
-      throw new Error(
-        'Данные перенесены, но сервер не отвечает. Откройте «Проверить состояние»',
-      );
-    ui.ok('Сервер работает с перенесёнными данными');
-  }
   return 0;
 });

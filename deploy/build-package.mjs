@@ -151,9 +151,15 @@ fs.copyFileSync(
 for (const step of JSON.parse(
   fs.readFileSync(path.join(deploy, 'migrations.json'), 'utf8'),
 )) {
-  for (const f of [step.script, ...(step.rerunWhenChanged ?? [])]) {
-    if (!fs.existsSync(path.join(server, 'dist', f)))
-      throw new Error(`migrations.json: no dist/${f}`);
+  const missing = [step.script, ...(step.rerunWhenChanged ?? [])].filter(
+    (f) => !fs.existsSync(path.join(server, 'dist', f)),
+  );
+  if (missing.includes(step.script)) {
+    console.log(
+      `migrations.json: "${step.id}" skipped, this version has no ${step.script}`,
+    );
+  } else if (missing.length) {
+    throw new Error(`migrations.json: no dist/${missing[0]}`);
   }
 }
 fs.writeFileSync(
