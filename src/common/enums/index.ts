@@ -85,8 +85,18 @@ export function normalizeProductionCenter(
 export enum PaymentMethod {
   CASH = 'CASH',
   CARD = 'CARD',
+  /** Mobile payment: the guest scans a code or sends the money from a bank app. */
+  QR = 'QR',
   SPLIT = 'SPLIT',
 }
+
+/** Ways money changes hands. SPLIT is not one of them: it is a mix of these. */
+export const TENDERS = [
+  PaymentMethod.CASH,
+  PaymentMethod.CARD,
+  PaymentMethod.QR,
+] as const;
+export type Tender = (typeof TENDERS)[number];
 
 /** SALE — final settlement of a check. PREPAY — guest deposit taken before the check closes. */
 export enum PaymentKind {

@@ -1,4 +1,4 @@
-import { PaymentMethod } from '../enums';
+import { PaymentMethod, Tender, TENDERS } from '../enums';
 
 /** Minimal shape both Mongoose documents and lean objects satisfy. */
 export interface PaymentLike {
@@ -15,7 +15,7 @@ export interface MethodTotal {
 /**
  * Break payments down to real tender types.
  * A SPLIT row is never reported as its own method — it is expanded into its
- * CASH/CARD parts so that every report answers "how much cash" the same way.
+ * parts so that every report answers "how much cash" the same way.
  */
 export function totalsByMethod(
   payments: PaymentLike[],
@@ -97,15 +97,37 @@ export function allocateWholeTenge(
   return allocateProportionally(total / 100, weights).map((v) => v * 100);
 }
 
-/** CASH/CARD parts of a document, without empty ones. */
+/** What came in by each way of paying, without empty ones. */
 export function tenderParts(
   docs: PaymentLike[],
-): Array<{ method: PaymentMethod; amountTiyns: number }> {
+): Array<{ method: Tender; amountTiyns: number }> {
   const totals = totalsByMethod(docs);
-  return [PaymentMethod.CASH, PaymentMethod.CARD]
-    .map((method) => ({
-      method,
-      amountTiyns: totals[method]?.amountTiyns ?? 0,
-    }))
-    .filter((p) => p.amountTiyns > 0);
+  return TENDERS.map((method) => ({
+    method,
+    amountTiyns: totals[method]?.amountTiyns ?? 0,
+  })).filter((p) => p.amountTiyns > 0);
+}
+
+/** The same, the way a receipt lists it. */
+export interface TenderSums {
+  cashTiyns: number;
+  cardTiyns: number;
+  /** Absent on receipts issued before mobile payments were accepted. */
+  qrTiyns?: number;
+}
+
+const SUM_KEY: Record<Tender, keyof TenderSums> = {
+  [PaymentMethod.CASH]: 'cashTiyns',
+  [PaymentMethod.CARD]: 'cardTiyns',
+  [PaymentMethod.QR]: 'qrTiyns',
+};
+
+export function tenderSums(docs: PaymentLike[]): Required<TenderSums> {
+  const sums = { cashTiyns: 0, cardTiyns: 0, qrTiyns: 0 };
+  for (const p of tenderParts(docs)) sums[SUM_KEY[p.method]] = p.amountTiyns;
+  return sums;
+}
+
+export function tenderTotal(sums: TenderSums): number {
+  return sums.cashTiyns + sums.cardTiyns + (sums.qrTiyns ?? 0);
 }

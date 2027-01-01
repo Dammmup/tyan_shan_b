@@ -11,13 +11,12 @@ import {
   CashOpType,
   OrderItemStatus,
   PaymentKind,
-  PaymentMethod,
   ProductionCenter,
   ShiftStatus,
 } from '../../common/enums';
 import { registerLock } from '../../common/utils/keyed-lock';
 import { formatTenge, tiynsToTengeDisplay } from '../../common/utils/money';
-import { totalsByMethod } from '../../common/utils/payments';
+import { tenderSums, tenderTotal } from '../../common/utils/payments';
 import { cafeTitle, dishLabel, orderNumber } from '../../common/utils/ticket';
 import { safeTimeZone } from '../../common/utils/time';
 import { EventsGateway } from '../events/events.gateway';
@@ -466,9 +465,7 @@ export class FiscalService
         ? await this.receiptForPayment(due.doc, restaurant)
         : await this.receiptForRefund(due.doc);
     const expected =
-      due.type === 'payment'
-        ? receipt.cashTiyns + receipt.cardTiyns
-        : due.doc.amountTiyns;
+      due.type === 'payment' ? tenderTotal(receipt) : due.doc.amountTiyns;
     // Catch our own arithmetic before the provider does: a mismatch here is a
     // bug in totals, not a connection problem, and must not look like one.
     if (receiptTotal(receipt) !== expected) {
@@ -596,6 +593,7 @@ export class FiscalService
       ].filter((m) => m.amountTiyns > 0),
       cashTiyns: basis.cashTiyns,
       cardTiyns: basis.cardTiyns,
+      qrTiyns: basis.qrTiyns,
     };
     return receipt;
   }
@@ -606,18 +604,11 @@ export class FiscalService
     const all = await this.paymentModel
       .find({ orderId: payment.orderId })
       .exec();
-    const tenders = totalsByMethod(all);
-    return {
-      cashTiyns: tenders[PaymentMethod.CASH]?.amountTiyns ?? 0,
-      cardTiyns: tenders[PaymentMethod.CARD]?.amountTiyns ?? 0,
-      advanceTiyns: 0,
-    };
+    return { ...tenderSums(all), advanceTiyns: 0 };
   }
 
   private async receiptForRefund(refund: RefundDocument): Promise<Receipt> {
-    const tenders = totalsByMethod([refund]);
-    const cashTiyns = tenders[PaymentMethod.CASH]?.amountTiyns ?? 0;
-    const cardTiyns = tenders[PaymentMethod.CARD]?.amountTiyns ?? 0;
+    const sums = tenderSums([refund]);
     const ofDeposit =
       refund.kind === PaymentKind.PREPAY &&
       String(refund.receiptPaymentId ?? refund.paymentId) ===
@@ -625,8 +616,7 @@ export class FiscalService
     if (ofDeposit || !refund.items?.length) {
       return {
         ...depositReceipt(refund, refund.orderId, true),
-        cashTiyns,
-        cardTiyns,
+        ...sums,
       };
     }
     const items = await this.itemModel
@@ -661,8 +651,7 @@ export class FiscalService
               },
             ]
           : [],
-      cashTiyns,
-      cardTiyns,
+      ...sums,
     };
   }
 
@@ -685,9 +674,7 @@ export class FiscalService
       dateTime: isoDateTime(t.dateTime) ?? isoNow(original.fiscalAt),
       total:
         t.total ??
-        tiynsToTengeDisplay(
-          basis ? basis.cashTiyns + basis.cardTiyns : original.amountTiyns,
-        ),
+        tiynsToTengeDisplay(basis ? tenderTotal(basis) : original.amountTiyns),
       checkNumber: t.checkNumber ?? original.fiscalReceiptNo ?? '',
       registrationNumber:
         t.registrationNumber ?? t.cashboxRegistrationNumber ?? '',
@@ -974,7 +961,6 @@ function depositReceipt(
   orderId: Types.ObjectId,
   refund: boolean,
 ): Receipt {
-  const cash = totalsByMethod([doc])[PaymentMethod.CASH]?.amountTiyns ?? 0;
   const settled = refund && doc.kind === PaymentKind.SALE;
   return {
     refund,
@@ -988,8 +974,7 @@ function depositReceipt(
       },
     ],
     modifiers: [],
-    cashTiyns: cash,
-    cardTiyns: doc.amountTiyns - cash,
+    ...tenderSums([doc]),
   };
 }
 

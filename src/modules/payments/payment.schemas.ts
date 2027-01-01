@@ -5,6 +5,7 @@ import {
   PAYMENT_KIND_VALUES,
   PaymentMethod,
 } from '../../common/enums';
+import type { TenderSums } from '../../common/utils/payments';
 
 export type PaymentDocument = HydratedDocument<Payment>;
 export type RefundDocument = HydratedDocument<Refund>;
@@ -64,9 +65,7 @@ export class FiscalFields {
   fiscalData!: Record<string, unknown> | null;
 }
 
-export interface ReceiptBasis {
-  cashTiyns: number;
-  cardTiyns: number;
+export interface ReceiptBasis extends TenderSums {
   advanceTiyns: number;
 }
 

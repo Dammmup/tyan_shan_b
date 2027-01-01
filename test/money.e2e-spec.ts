@@ -201,6 +201,23 @@ describe('money', () => {
       expect(closed.body.expectedCashTiyns).toBe(totalTiyns - 2750 * T);
     });
 
+    it('of a mobile payment leave the drawer alone', async () => {
+      const order = await cafe.seat(0);
+      await cafe.deposit(order, 1000, 'cashier', { method: 'QR' });
+      const lagman = await cafe.add(order, 'lagman', 2);
+      expect((await cafe.pay(order, { cash: 500, qr: 4000 })).status).toBe(201);
+      const some = {
+        reason: 'Остыл',
+        items: [{ itemId: lagman, quantity: 1 }],
+      };
+      // Paid two ways: someone has to say which one the money goes back by.
+      expect((await refund(order, some)).status).toBe(400);
+      const back = await refund(order, { ...some, method: 'QR' });
+      expect(back.status).toBe(201);
+      const closed = await cafe.closeShift(shift);
+      expect(closed.body.expectedCashTiyns).toBe(500 * T);
+    });
+
     it('never exceed what was paid, however often they are pressed', async () => {
       const { order, totalTiyns } = await paidBill();
       const answers = await Promise.all(

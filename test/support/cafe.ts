@@ -401,24 +401,21 @@ export class Cafe {
   /** Settle a bill with exactly these tenders. */
   pay(
     orderId: string,
-    tenders: { cash?: number; card?: number },
+    tenders: { cash?: number; card?: number; qr?: number },
     who: Who = 'cashier',
   ): Promise<Answer> {
-    const cash = (tenders.cash ?? 0) * TENGE;
-    const card = (tenders.card ?? 0) * TENGE;
-    const split = cash > 0 && card > 0;
+    const splits = Object.entries(tenders)
+      .filter(([, tenge]) => tenge > 0)
+      .map(([method, tenge]) => ({
+        method: method.toUpperCase(),
+        amountTiyns: tenge * TENGE,
+      }));
+    const mixed = splits.length > 1;
     return this.as(who, 'POST', '/payments', {
       orderId,
-      method: split ? 'SPLIT' : card ? 'CARD' : 'CASH',
-      amountTiyns: cash + card,
-      ...(split
-        ? {
-            splits: [
-              { method: 'CASH', amountTiyns: cash },
-              { method: 'CARD', amountTiyns: card },
-            ],
-          }
-        : {}),
+      method: mixed ? 'SPLIT' : (splits[0]?.method ?? 'CASH'),
+      amountTiyns: splits.reduce((sum, p) => sum + p.amountTiyns, 0),
+      ...(mixed ? { splits } : {}),
     });
   }
 

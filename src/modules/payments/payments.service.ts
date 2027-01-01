@@ -19,7 +19,11 @@ import {
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { restaurantLock } from '../../common/utils/keyed-lock';
 import { formatTenge } from '../../common/utils/money';
-import { totalsByMethod } from '../../common/utils/payments';
+import {
+  tenderSums,
+  tenderTotal,
+  totalsByMethod,
+} from '../../common/utils/payments';
 import { docFilter, toObjectId } from '../../common/utils/tenant';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../events/events.gateway';
@@ -185,9 +189,7 @@ export class PaymentsService implements OnApplicationBootstrap {
     });
     payment.fiscalStatus = await this.fiscal.initialStatus(order.restaurantId, {
       kind: PaymentKind.SALE,
-      amountTiyns:
-        (payment.receiptBasis?.cashTiyns ?? 0) +
-        (payment.receiptBasis?.cardTiyns ?? 0),
+      amountTiyns: payment.receiptBasis ? tenderTotal(payment.receiptBasis) : 0,
     });
     await payment.save();
 
@@ -238,7 +240,7 @@ export class PaymentsService implements OnApplicationBootstrap {
       .filter((s) => s.amountTiyns > 0);
     if (!splits.length) {
       throw new BadRequestException(
-        'Укажите, сколько наличными и сколько картой',
+        'Укажите, сколько гость платит каждым способом',
       );
     }
     const sum = splits.reduce((s, p) => s + p.amountTiyns, 0);
@@ -261,21 +263,19 @@ export class PaymentsService implements OnApplicationBootstrap {
     const deposits = await this.paymentModel
       .find({ orderId: order._id, kind: PaymentKind.PREPAY })
       .exec();
-    const tenders = totalsByMethod([
-      { method: PaymentMethod.SPLIT, amountTiyns: 0, splits },
-    ]);
-    const basis: ReceiptBasis = {
-      cashTiyns: tenders[PaymentMethod.CASH]?.amountTiyns ?? 0,
-      cardTiyns: tenders[PaymentMethod.CARD]?.amountTiyns ?? 0,
-      advanceTiyns: 0,
-    };
+    const onReceipt: PaymentSplitPart[] = [...splits];
+    let advanceTiyns = 0;
     for (const d of deposits) {
       const net = d.amountTiyns - (d.refundedTiyns || 0);
-      if (this.fiscal.hasOwnReceipt(d)) basis.advanceTiyns += net;
-      else if (d.method === PaymentMethod.CARD) basis.cardTiyns += net;
-      else basis.cashTiyns += net;
+      if (this.fiscal.hasOwnReceipt(d)) advanceTiyns += net;
+      else onReceipt.push({ method: d.method, amountTiyns: net });
     }
-    return basis;
+    const paid = {
+      method: PaymentMethod.SPLIT,
+      amountTiyns: 0,
+      splits: onReceipt,
+    };
+    return { ...tenderSums([paid]), advanceTiyns };
   }
 
   /** Close the order the payment belongs to. Repeating it changes nothing. */

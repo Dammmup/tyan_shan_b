@@ -11,6 +11,8 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { TENDERS } from '../../common/enums';
+import type { Tender } from '../../common/enums';
 
 export class OrderItemInputDto {
   @ApiProperty()
@@ -105,10 +107,10 @@ export class SetPrepaidDto {
   @Min(0)
   amountTiyns!: number;
 
-  @ApiPropertyOptional({ enum: ['CASH', 'CARD'] })
+  @ApiPropertyOptional({ enum: TENDERS })
   @IsOptional()
-  @IsIn(['CASH', 'CARD'])
-  method?: 'CASH' | 'CARD';
+  @IsIn(TENDERS)
+  method?: Tender;
 
   @ApiPropertyOptional()
   @IsOptional()

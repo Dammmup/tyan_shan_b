@@ -10,6 +10,8 @@ import {
   OrderStatus,
   PaymentKind,
   PaymentMethod,
+  Tender,
+  TENDERS,
 } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { restaurantLock } from '../../common/utils/keyed-lock';
@@ -63,7 +65,11 @@ export function portionShare(
   return Math.min(lineTiyns, roundToTenge((lineTiyns * count) / quantity));
 }
 
-type Tender = PaymentMethod.CASH | PaymentMethod.CARD;
+const IN_WORDS: Record<Tender, string> = {
+  [PaymentMethod.CASH]: 'Наличными',
+  [PaymentMethod.CARD]: 'Картой',
+  [PaymentMethod.QR]: 'Мобильным платежом',
+};
 
 @Injectable()
 export class RefundsService {
@@ -147,10 +153,11 @@ export class RefundsService {
         !this.fiscal.hasOwnReceipt(payment)
           ? sale
           : payment;
-      const splits = ([PaymentMethod.CASH, PaymentMethod.CARD] as Tender[])
-        .filter((m) => take[m] > 0)
-        .map((m) => ({ method: m, amountTiyns: take[m] }));
-      const amount = take.CASH + take.CARD;
+      const splits = TENDERS.filter((m) => take[m] > 0).map((m) => ({
+        method: m,
+        amountTiyns: take[m],
+      }));
+      const amount = sumOf(take);
       const refund = await this.refundModel.create({
         paymentId: payment._id,
         orderId: order._id,
@@ -288,30 +295,30 @@ export class RefundsService {
         left: {
           CASH: left(PaymentMethod.CASH),
           CARD: left(PaymentMethod.CARD),
+          QR: left(PaymentMethod.QR),
         },
       };
     });
     const total = (m: Tender) =>
       available.reduce((sum, a) => sum + a.left[m], 0);
-    const all = total(PaymentMethod.CASH) + total(PaymentMethod.CARD);
+    const paidBy = TENDERS.filter((m) => total(m) > 0);
+    const all = paidBy.reduce((sum, m) => sum + total(m), 0);
     if (amountTiyns > all) {
       throw new BadRequestException(
         `По счёту осталось вернуть ${formatTenge(all)}`,
       );
     }
 
-    let tenders: Tender[] = [PaymentMethod.CASH, PaymentMethod.CARD];
-    const mixed =
-      total(PaymentMethod.CASH) > 0 && total(PaymentMethod.CARD) > 0;
-    if (amountTiyns < all && mixed) {
+    let tenders: Tender[] = paidBy;
+    if (amountTiyns < all && paidBy.length > 1) {
       if (!method) {
         throw new BadRequestException(
-          'Гость платил и наличными, и картой. Укажите, как вернуть деньги.',
+          'Гость платил разными способами. Укажите, как вернуть деньги.',
         );
       }
       if (amountTiyns > total(method)) {
         throw new BadRequestException(
-          `${method === PaymentMethod.CARD ? 'Картой' : 'Наличными'} можно вернуть не больше ${formatTenge(total(method))}`,
+          `${IN_WORDS[method]} можно вернуть не больше ${formatTenge(total(method))}`,
         );
       }
       tenders = [method];
@@ -323,12 +330,12 @@ export class RefundsService {
     }> = [];
     let rest = amountTiyns;
     for (const { payment, left } of available) {
-      const take: Record<Tender, number> = { CASH: 0, CARD: 0 };
+      const take: Record<Tender, number> = { CASH: 0, CARD: 0, QR: 0 };
       for (const m of tenders) {
         take[m] = Math.min(rest, left[m]);
         rest -= take[m];
       }
-      if (take.CASH + take.CARD > 0) plan.push({ payment, take });
+      if (sumOf(take) > 0) plan.push({ payment, take });
     }
     return plan;
   }
@@ -370,4 +377,8 @@ export class RefundsService {
       refunds,
     };
   }
+}
+
+function sumOf(take: Record<Tender, number>): number {
+  return TENDERS.reduce((sum, m) => sum + take[m], 0);
 }

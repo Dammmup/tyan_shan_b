@@ -13,12 +13,13 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PaymentMethod } from '../../common/enums';
+import { PaymentMethod, TENDERS } from '../../common/enums';
+import type { Tender } from '../../common/enums';
 
 export class PaymentSplitDto {
-  @ApiProperty({ enum: [PaymentMethod.CASH, PaymentMethod.CARD] })
-  @IsIn([PaymentMethod.CASH, PaymentMethod.CARD])
-  method!: PaymentMethod;
+  @ApiProperty({ enum: TENDERS })
+  @IsIn(TENDERS)
+  method!: Tender;
 
   @ApiProperty({ description: 'Amount in tiyns' })
   @IsInt()
@@ -55,12 +56,12 @@ export class RefundOrderDto {
   reason!: string;
 
   @ApiPropertyOptional({
-    enum: [PaymentMethod.CASH, PaymentMethod.CARD],
-    description: 'Needed for a partial refund of a bill paid both ways',
+    enum: TENDERS,
+    description: 'Needed for a partial refund of a bill paid in several ways',
   })
   @IsOptional()
-  @IsIn([PaymentMethod.CASH, PaymentMethod.CARD])
-  method?: PaymentMethod.CASH | PaymentMethod.CARD;
+  @IsIn(TENDERS)
+  method?: Tender;
 }
 
 export class CreatePaymentDto {

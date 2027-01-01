@@ -88,6 +88,28 @@ describe('receipts and the fiscal shift', () => {
     ]);
   });
 
+  it('a mobile payment has its own code, on the sale and on the refund', async () => {
+    const order = await cafe.seat(0);
+    const lagman = await cafe.add(order, 'lagman', 2);
+    await cafe.add(order, 'tea');
+    await cafe.pay(order, { cash: 1000, qr: 5050 });
+    await settled();
+    await cafe.ok('manager', 'POST', `/payments/orders/${order}/refund`, {
+      reason: 'Остыл',
+      items: [{ itemId: lagman, quantity: 1 }],
+      method: 'QR',
+    });
+    await settled();
+    expect(register.rejected).toEqual([]);
+    expect(register.accepted.map((r) => r.body.Payments)).toEqual([
+      [
+        { PaymentType: 0, Sum: 1000 },
+        { PaymentType: 4, Sum: 5050 },
+      ],
+      [{ PaymentType: 4, Sum: 2750 }],
+    ]);
+  });
+
   it('a payer without VAT gets receipts without it', async () => {
     await configure({ vatEnabled: false });
     await sellTea();

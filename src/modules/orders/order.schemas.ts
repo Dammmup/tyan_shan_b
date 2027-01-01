@@ -3,10 +3,11 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import {
   OrderItemStatus,
   OrderStatus,
-  PaymentMethod,
   ProductionCenter,
   PRODUCTION_CENTER_VALUES,
+  TENDERS,
 } from '../../common/enums';
+import type { Tender } from '../../common/enums';
 
 export type OrderDocument = HydratedDocument<Order>;
 export type OrderItemDocument = HydratedDocument<OrderItem>;
@@ -225,10 +226,10 @@ export class Order {
 
   @Prop({
     type: String,
-    enum: [PaymentMethod.CASH, PaymentMethod.CARD],
+    enum: TENDERS,
     default: null,
   })
-  prepaidMethod!: PaymentMethod.CASH | PaymentMethod.CARD | null;
+  prepaidMethod!: Tender | null;
 
   @Prop()
   prepaidNote?: string;

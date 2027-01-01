@@ -1,8 +1,10 @@
 import { formatTenge, tiynsToTengeDisplay } from '../../common/utils/money';
+import type { TenderSums } from '../../common/utils/payments';
 import type { RichLine } from '../printers/print-queue.service';
 import {
   PAYMENT_CARD,
   PAYMENT_CASH,
+  PAYMENT_MOBILE,
   POSITION_GOODS,
   POSITION_SERVICE,
   TAX_TYPE_NONE,
@@ -32,12 +34,10 @@ export interface ReceiptModifier {
 }
 
 /** A receipt in our own terms, before it is turned into anyone's format. */
-export interface Receipt {
+export interface Receipt extends TenderSums {
   refund: boolean;
   lines: ReceiptLine[];
   modifiers: ReceiptModifier[];
-  cashTiyns: number;
-  cardTiyns: number;
 }
 
 export interface VatRule {
@@ -117,6 +117,7 @@ export function toWebkassa(
     payments: [
       { PaymentType: PAYMENT_CASH, Sum: tenge(receipt.cashTiyns) },
       { PaymentType: PAYMENT_CARD, Sum: tenge(receipt.cardTiyns) },
+      { PaymentType: PAYMENT_MOBILE, Sum: tenge(receipt.qrTiyns ?? 0) },
     ].filter((p) => p.Sum > 0),
   };
 }
@@ -186,6 +187,9 @@ export function layoutReceipt(input: {
   row('БАРЛЫҒЫ / ИТОГО', receiptTotal(receipt), true);
   if (receipt.cashTiyns) row('Қолма-қол / Наличные', receipt.cashTiyns);
   if (receipt.cardTiyns) row('Банк картасы / Карта', receipt.cardTiyns);
+  if (receipt.qrTiyns) {
+    row('Мобильді төлем / Мобильный платёж', receipt.qrTiyns);
+  }
   if (input.receivedCashTiyns)
     row('Алынды / Получено', input.receivedCashTiyns);
   if (input.changeTiyns) row('Қайтарым / Сдача', input.changeTiyns);

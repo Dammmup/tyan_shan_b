@@ -90,12 +90,7 @@ export class DepositsService {
   ): Promise<void> {
     const next = Math.trunc(dto.amountTiyns);
     const current = Math.trunc(order.prepaidTiyns || 0);
-    const method =
-      dto.method === PaymentMethod.CARD
-        ? PaymentMethod.CARD
-        : dto.method === PaymentMethod.CASH
-          ? PaymentMethod.CASH
-          : (order.prepaidMethod ?? PaymentMethod.CASH);
+    const method = dto.method ?? order.prepaidMethod ?? PaymentMethod.CASH;
     const methodChanged =
       current > 0 && next > 0 && method !== order.prepaidMethod;
 

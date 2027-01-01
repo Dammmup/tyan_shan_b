@@ -37,6 +37,7 @@ export const ROUND_TWO_DECIMALS = 0;
 
 export const PAYMENT_CASH = 0;
 export const PAYMENT_CARD = 1;
+export const PAYMENT_MOBILE = 4;
 
 export type WebkassaPosition = {
   Count: number;
