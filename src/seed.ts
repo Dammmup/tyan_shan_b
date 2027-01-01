@@ -1,8 +1,6 @@
 import mongoose from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
-import { existsSync, readFileSync } from 'fs';
-import { resolve } from 'path';
 import {
   Permission,
   ProductionCenter,
@@ -10,7 +8,7 @@ import {
   UserStatus,
 } from './common/enums';
 import { ROLE_PERMISSIONS } from './common/role-permissions';
-import { preferPublicDns } from './common/utils/mongo-dns';
+import { hasFlag, runScript } from './common/utils/script';
 import { OrganizationSchema } from './modules/organizations/organization.schema';
 import { RestaurantSchema } from './modules/restaurants/restaurant.schema';
 import { RoleSchema } from './modules/roles/role.schema';
@@ -22,38 +20,13 @@ import {
   PrinterAgentTokenSchema,
 } from './modules/printers/printer.schemas';
 
-function loadEnv() {
-  const envPath = resolve(process.cwd(), '.env');
-  if (!existsSync(envPath)) return;
-  for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    let value = trimmed.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (process.env[key] === undefined) process.env[key] = value;
-  }
-}
-
-loadEnv();
-preferPublicDns();
-
 const ROLE_PERMS: Record<string, Permission[]> = ROLE_PERMISSIONS;
 
+/**
+ * Demo cafe for development. It starts by emptying the database, so it refuses
+ * to touch one that already holds a cafe unless told to with `--wipe`.
+ */
 async function seed() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    throw new Error('MONGODB_URI is required');
-  }
-
-  await mongoose.connect(uri);
   const Organization = mongoose.model('Organization', OrganizationSchema);
   const Restaurant = mongoose.model('Restaurant', RestaurantSchema);
   const Role = mongoose.model('Role', RoleSchema);
@@ -67,6 +40,12 @@ async function seed() {
     'PrinterAgentToken',
     PrinterAgentTokenSchema,
   );
+
+  if ((await Organization.countDocuments({})) && !hasFlag('wipe')) {
+    throw new Error(
+      'В базе уже есть кафе, демо-данные его сотрут. Если это тестовая база, запустите с флагом --wipe.',
+    );
+  }
 
   await Promise.all([
     Organization.deleteMany({}),
@@ -119,7 +98,6 @@ async function seed() {
     name: 'Waiter Demo',
     passwordHash,
     pinHash: await bcrypt.hash('1111', 10),
-    pinCode: '1111',
     roleId: roleDocs.WAITER._id,
     organizationId: org._id,
     restaurantId: restaurant._id,
@@ -132,7 +110,6 @@ async function seed() {
     name: 'Senior Waiter',
     passwordHash,
     pinHash: await bcrypt.hash('4444', 10),
-    pinCode: '4444',
     roleId: roleDocs.SENIOR_WAITER._id,
     organizationId: org._id,
     restaurantId: restaurant._id,
@@ -145,7 +122,6 @@ async function seed() {
     name: 'Cashier Demo',
     passwordHash,
     pinHash: await bcrypt.hash('2222', 10),
-    pinCode: '2222',
     roleId: roleDocs.CASHIER._id,
     organizationId: org._id,
     restaurantId: restaurant._id,
@@ -158,7 +134,6 @@ async function seed() {
     name: 'Kitchen Demo',
     passwordHash,
     pinHash: await bcrypt.hash('3333', 10),
-    pinCode: '3333',
     roleId: roleDocs.KITCHEN._id,
     organizationId: org._id,
     restaurantId: restaurant._id,
@@ -285,18 +260,11 @@ async function seed() {
     isActive: true,
   });
 
-  console.log('Seed completed');
-  console.log('Organization:', org.name, String(org._id));
-  console.log('Restaurant:', restaurant.name, String(restaurant._id));
-  console.log('Owner login: owner@demo.kz / password123');
-  console.log('Waiter PIN: 1111 | Cashier PIN: 2222 | Kitchen PIN: 3333');
-  console.log('Printer agent token:', agentToken);
-
-  await mongoose.disconnect();
+  console.log('Демо-данные созданы:', org.name);
+  console.log('Владелец: owner@demo.kz / password123');
+  console.log('PIN официанта 1111, кассира 2222, кухни 3333, старшего 4444');
+  console.log('Ключ агента печати:', agentToken);
+  console.log('\nТолько для разработки: эти пароли известны всем.');
 }
 
-seed().catch(async (err) => {
-  console.error(err);
-  await mongoose.disconnect().catch(() => undefined);
-  process.exit(1);
-});
+runScript(seed);

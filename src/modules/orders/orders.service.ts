@@ -14,6 +14,7 @@ import {
   OrderStatus,
   ProductAvailability,
   ShiftStatus,
+  TableStatus,
   normalizeProductionCenter,
 } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
@@ -117,6 +118,9 @@ export class OrdersService {
           .findOne({ _id: toObjectId(dto.tableId), ...tenant, isActive: true })
           .exec();
         if (!table) throw new NotFoundException('Стол не найден');
+        if (table.status === TableStatus.DISABLED) {
+          throw new BadRequestException(`Стол «${table.name}» отключён`);
+        }
 
         const open = await this.findOpen(tenant.restaurantId, table._id);
         if (open) {

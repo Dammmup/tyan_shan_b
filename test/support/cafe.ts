@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { AddressInfo } from 'net';
 import { Connection, Types } from 'mongoose';
+import { io, Socket } from 'socket.io-client';
 import { AppModule } from '../../src/app.module';
 import { ROLE_PERMISSIONS } from '../../src/common/role-permissions';
 
@@ -52,6 +53,7 @@ export class Cafe {
   readonly users = {} as Record<Who, Types.ObjectId>;
   readonly roles: Record<string, Types.ObjectId> = {};
   private readonly tokens = new Map<Who, string>();
+  private readonly sockets: Socket[] = [];
   url = '';
 
   private constructor(
@@ -88,6 +90,7 @@ export class Cafe {
   }
 
   async close(): Promise<void> {
+    this.sockets.forEach((s) => s.disconnect());
     await this.db.dropDatabase();
     await this.app.close();
   }
@@ -417,6 +420,46 @@ export class Cafe {
           }
         : {}),
     });
+  }
+
+  /** A live connection of a person or, given a key, of the printing computer. */
+  async socket(auth: { who: Who } | { agentKey: string }): Promise<Socket> {
+    const socket = io(this.url, {
+      transports: ['websocket'],
+      reconnection: false,
+      autoConnect: false,
+      auth:
+        'who' in auth
+          ? { token: await this.token(auth.who) }
+          : { type: 'printer-agent', token: auth.agentKey },
+    });
+    this.sockets.push(socket);
+    socket.connect();
+    return socket;
+  }
+
+  /** Everything a socket hears from now on. */
+  listen(socket: Socket) {
+    const heard: Array<{ event: string; payload: any }> = [];
+    socket.onAny((event: string, payload: unknown) => {
+      heard.push({ event, payload });
+    });
+    return {
+      all: heard,
+      of: (event: string) => heard.filter((h) => h.event === event),
+    };
+  }
+
+  async agentKey(): Promise<string> {
+    const token = randomBytes(8).toString('hex');
+    await this.put('printer_agent_tokens', {
+      organizationId: this.ids.org,
+      restaurantId: this.ids.restaurant,
+      token,
+      deviceName: 'Касса',
+      isActive: true,
+    });
+    return token;
   }
 
   /** Count the drawer as empty and close; returns the closed shift. */

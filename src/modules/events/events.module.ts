@@ -8,6 +8,8 @@ import {
   PrinterAgentToken,
   PrinterAgentTokenSchema,
 } from '../printers/printer.schemas';
+import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
+import { SessionsModule } from '../sessions/sessions.module';
 import { EventsGateway } from './events.gateway';
 
 @Module({
@@ -23,7 +25,9 @@ import { EventsGateway } from './events.gateway';
     MongooseModule.forFeature([
       { name: PrinterAgentToken.name, schema: PrinterAgentTokenSchema },
       { name: PrintJob.name, schema: PrintJobSchema },
+      { name: Restaurant.name, schema: RestaurantSchema },
     ]),
+    SessionsModule,
   ],
   providers: [EventsGateway],
   exports: [EventsGateway],

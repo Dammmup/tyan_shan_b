@@ -94,6 +94,22 @@ export function hasPermission(
   );
 }
 
+/**
+ * Whether the user stands above a role: may edit its holders and hand it out.
+ * Nobody can give away, or take over, a permission they do not have themselves.
+ */
+export function outranks(
+  user: { role: string; permissions?: string[] },
+  role: { name: string; permissions?: string[] },
+): boolean {
+  if (user.role === 'OWNER') return true;
+  if (roleRank(role.name) >= roleRank(user.role)) return false;
+  return (
+    hasFullAccess(user.role) ||
+    (role.permissions ?? []).every((p) => user.permissions?.includes(p))
+  );
+}
+
 /** Can cancel sent/cooking items and apply discounts without admin. */
 export function canManageSentItems(role: string): boolean {
   return roleRank(role) >= roleRank('SENIOR_WAITER');

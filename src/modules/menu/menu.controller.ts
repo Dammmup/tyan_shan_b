@@ -85,8 +85,14 @@ export class MenuController {
     @CurrentUser() user: JwtPayload,
     @Query('restaurantId') restaurantId?: string,
     @Query('categoryId') categoryId?: string,
+    @Query('hallId') hallId?: string,
   ) {
-    return this.menuService.listProducts(user, restaurantId, categoryId);
+    return this.menuService.listProducts(
+      user,
+      restaurantId,
+      categoryId,
+      hallId,
+    );
   }
 
   @Patch('products/:id')

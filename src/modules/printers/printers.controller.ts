@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseEnumPipe,
   Patch,
   Post,
   Query,
@@ -13,7 +14,11 @@ import { CurrentUser, Permissions } from '../../common/decorators';
 import { Permission, PrintJobStatus } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { PrintersService } from './printers.service';
-import { CreatePrinterDto, UpdatePrinterDto } from './printers.dto';
+import {
+  CreateAgentDto,
+  CreatePrinterDto,
+  UpdatePrinterDto,
+} from './printers.dto';
 
 @ApiTags('printers')
 @ApiBearerAuth()
@@ -36,12 +41,43 @@ export class PrintersController {
     return this.printersService.list(user, restaurantId);
   }
 
+  /** Anyone who sends slips needs to know whether they come out. */
+  @Get('status')
+  status(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.printersService.status(user, restaurantId);
+  }
+
+  @Get('agents')
+  @Permissions(Permission.PRINTER_MANAGE)
+  listAgents(
+    @CurrentUser() user: JwtPayload,
+    @Query('restaurantId') restaurantId?: string,
+  ) {
+    return this.printersService.listAgents(user, restaurantId);
+  }
+
+  @Post('agents')
+  @Permissions(Permission.PRINTER_MANAGE)
+  createAgent(@CurrentUser() user: JwtPayload, @Body() dto: CreateAgentDto) {
+    return this.printersService.createAgent(user, dto);
+  }
+
+  @Delete('agents/:id')
+  @Permissions(Permission.PRINTER_MANAGE)
+  removeAgent(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.printersService.removeAgent(user, id);
+  }
+
   @Get('print-jobs')
   @Permissions(Permission.PRINT_JOB_MANAGE)
   listJobs(
     @CurrentUser() user: JwtPayload,
     @Query('restaurantId') restaurantId?: string,
-    @Query('status') status?: PrintJobStatus,
+    @Query('status', new ParseEnumPipe(PrintJobStatus, { optional: true }))
+    status?: PrintJobStatus,
   ) {
     return this.printersService.listJobs(user, restaurantId, status);
   }

@@ -7,6 +7,7 @@ import {
   ChangePasswordDto,
   LoginDto,
   LoginPinDto,
+  LogoutDto,
   RefreshDto,
 } from './auth.dto';
 
@@ -17,8 +18,8 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  login(@Body() dto: LoginDto, @Ip() ip: string) {
+    return this.authService.login(dto, ip || 'unknown');
   }
 
   @Public()
@@ -35,7 +36,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Post('logout')
-  logout(@CurrentUser() user: JwtPayload, @Body() body: RefreshDto) {
+  logout(@CurrentUser() user: JwtPayload, @Body() body: LogoutDto) {
     return this.authService.logout(user.userId, body?.refreshToken);
   }
 

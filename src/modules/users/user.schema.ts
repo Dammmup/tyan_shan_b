@@ -18,10 +18,6 @@ export class User {
   @Prop({ select: false })
   pinHash?: string;
 
-  /** Plain PIN for owner/admin display (login still uses pinHash). */
-  @Prop({ select: false })
-  pinCode?: string;
-
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Role', required: true })
   roleId!: Types.ObjectId;
 
@@ -44,8 +40,12 @@ export class User {
   @Prop({ type: String, enum: UserStatus, default: UserStatus.ACTIVE })
   status!: UserStatus;
 
+  /** Tokens issued by earlier versions; new ones live in auth_sessions. */
   @Prop({ type: [String], default: [] })
   refreshTokens!: string[];
+
+  @Prop({ default: 0 })
+  tokenVersion!: number;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

@@ -1,10 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
-import { tenantFilter, toObjectId } from '../../common/utils/tenant';
+import {
+  docFilter,
+  scopeFilter,
+  tenantFilter,
+  toObjectId,
+} from '../../common/utils/tenant';
 import { ProductAvailability } from '../../common/enums';
 import { AuditService } from '../audit/audit.service';
+import { EventsGateway } from '../events/events.gateway';
 import {
   Category,
   CategoryDocument,
@@ -56,7 +66,53 @@ export class MenuService {
     @InjectModel(ProductRecipe.name)
     private readonly recipeModel: Model<ProductRecipeDocument>,
     private readonly audit: AuditService,
+    private readonly events: EventsGateway,
   ) {}
+
+  /** Who changed the menu, and from what to what. */
+  private record(
+    user: JwtPayload,
+    restaurantId: Types.ObjectId,
+    action: string,
+    entity: { type: string; id: Types.ObjectId; name?: string },
+    meta: Record<string, unknown> = {},
+  ) {
+    return this.audit.log({
+      organizationId: user.organizationId,
+      restaurantId,
+      userId: user.userId,
+      action,
+      entityType: entity.type,
+      entityId: String(entity.id),
+      meta: { name: entity.name, ...meta },
+    });
+  }
+
+  private async ownCategory(
+    restaurantId: Types.ObjectId,
+    id: string,
+  ): Promise<Types.ObjectId> {
+    const doc = await this.categoryModel
+      .findOne({ _id: toObjectId(id, 'categoryId'), restaurantId })
+      .select('_id')
+      .exec();
+    if (!doc) throw new BadRequestException('Категория не найдена');
+    return doc._id;
+  }
+
+  private async ownGroups(
+    restaurantId: Types.ObjectId,
+    ids: string[],
+  ): Promise<Types.ObjectId[]> {
+    const wanted = [...new Set(ids)].map((id) => toObjectId(id));
+    const found = await this.groupModel
+      .countDocuments({ _id: { $in: wanted }, restaurantId })
+      .exec();
+    if (found !== wanted.length) {
+      throw new BadRequestException('Группа добавок не найдена');
+    }
+    return wanted;
+  }
 
   async createCategory(user: JwtPayload, dto: CreateCategoryDto) {
     const tenant = tenantFilter(user, dto.restaurantId);
@@ -77,13 +133,8 @@ export class MenuService {
   }
 
   async updateCategory(user: JwtPayload, id: string, dto: UpdateCategoryDto) {
-    const doc = await this.categoryModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-      })
-      .exec();
-    if (!doc) throw new NotFoundException('Category not found');
+    const doc = await this.categoryModel.findOne(docFilter(user, id)).exec();
+    if (!doc) throw new NotFoundException('Категория не найдена');
     if (dto.name !== undefined) doc.name = dto.name;
     if (dto.sortOrder !== undefined) doc.sortOrder = dto.sortOrder;
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
@@ -97,27 +148,21 @@ export class MenuService {
 
   async createProduct(user: JwtPayload, dto: CreateProductDto) {
     const tenant = tenantFilter(user, dto.restaurantId);
+    const rid = tenant.restaurantId;
     const doc = await this.productModel.create({
-      name: dto.name,
-      categoryId: toObjectId(dto.categoryId),
+      name: dto.name.trim(),
+      categoryId: await this.ownCategory(rid, dto.categoryId),
       basePriceTiyns: Math.trunc(dto.basePriceTiyns),
       productionCenter: dto.productionCenter,
       description: dto.description,
-      modifierGroupIds: (dto.modifierGroupIds ?? []).map((id) =>
-        toObjectId(id),
-      ),
+      modifierGroupIds: await this.ownGroups(rid, dto.modifierGroupIds ?? []),
       trackStock: dto.trackStock ?? false,
-      stockQty: Math.max(0, Math.trunc(dto.stockQty ?? 0)),
+      stockQty: Math.trunc(dto.stockQty ?? 0),
       ...tenant,
       isActive: true,
     });
-    await this.audit.log({
-      organizationId: user.organizationId,
-      restaurantId: tenant.restaurantId,
-      userId: user.userId,
-      action: 'PRODUCT_CREATE',
-      entityType: 'Product',
-      entityId: String(doc._id),
+    await this.record(user, rid, 'PRODUCT_CREATE', product(doc), {
+      priceTiyns: doc.basePriceTiyns,
     });
     return doc;
   }
@@ -126,11 +171,13 @@ export class MenuService {
     user: JwtPayload,
     restaurantId?: string,
     categoryId?: string,
+    hallId?: string,
   ) {
     const tenant = tenantFilter(user, restaurantId);
     const q: Record<string, unknown> = { ...tenant, isActive: true };
-    if (categoryId) q.categoryId = toObjectId(categoryId);
+    if (categoryId) q.categoryId = toObjectId(categoryId, 'categoryId');
     const rows = await this.productModel.find(q).sort({ name: 1 }).exec();
+    const priceById = await this.specialPrices(tenant.restaurantId, hallId);
 
     const groupIds = [
       ...new Set(
@@ -180,64 +227,114 @@ export class MenuService {
         .filter(Boolean);
       return {
         ...obj,
-        priceTiyns: obj.basePriceTiyns,
+        priceTiyns: priceById.get(String(obj._id)) ?? obj.basePriceTiyns,
         modifierGroups,
       };
     });
   }
 
-  async updateProduct(user: JwtPayload, id: string, dto: UpdateProductDto) {
-    const doc = await this.productModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
+  /**
+   * Prices that replace the one on the dish, by dish. The same order of
+   * preference as on the bill: this hall's price, then the general one.
+   */
+  private async specialPrices(
+    restaurantId: Types.ObjectId,
+    hallId?: string,
+  ): Promise<Map<string, number>> {
+    const prices = await this.priceModel
+      .find({
+        restaurantId,
+        isActive: true,
+        $or: [
+          { hallId: null, channel: null },
+          ...(hallId ? [{ hallId: toObjectId(hallId, 'hallId') }] : []),
+        ],
       })
       .exec();
-    if (!doc) throw new NotFoundException('Product not found');
-    if (dto.name) doc.name = dto.name;
-    if (dto.categoryId !== undefined)
-      doc.categoryId = toObjectId(dto.categoryId);
+    return new Map(
+      prices
+        .sort((a, b) => Number(Boolean(a.hallId)) - Number(Boolean(b.hallId)))
+        .map((p) => [String(p.productId), p.priceTiyns]),
+    );
+  }
+
+  async updateProduct(user: JwtPayload, id: string, dto: UpdateProductDto) {
+    const doc = await this.productModel.findOne(docFilter(user, id)).exec();
+    if (!doc) throw new NotFoundException('Блюдо не найдено');
+    const before = {
+      name: doc.name,
+      priceTiyns: doc.basePriceTiyns,
+      stockQty: doc.stockQty,
+      isActive: doc.isActive,
+    };
+    const rid = doc.restaurantId;
+    if (dto.name?.trim()) doc.name = dto.name.trim();
+    if (dto.categoryId !== undefined) {
+      doc.categoryId = await this.ownCategory(rid, dto.categoryId);
+    }
     if (dto.basePriceTiyns !== undefined) {
       doc.basePriceTiyns = Math.trunc(dto.basePriceTiyns);
     }
     if (dto.productionCenter) doc.productionCenter = dto.productionCenter;
     if (dto.description !== undefined) doc.description = dto.description;
     if (dto.modifierGroupIds !== undefined) {
-      doc.modifierGroupIds = dto.modifierGroupIds.map((gid) => toObjectId(gid));
+      doc.modifierGroupIds = await this.ownGroups(rid, dto.modifierGroupIds);
     }
     if (dto.trackStock !== undefined) doc.trackStock = dto.trackStock;
-    if (dto.stockQty !== undefined)
-      doc.stockQty = Math.max(0, Math.trunc(dto.stockQty));
+    if (dto.stockQty !== undefined) doc.stockQty = Math.trunc(dto.stockQty);
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
+    await this.record(user, rid, 'PRODUCT_UPDATE', product(doc), {
+      before,
+      after: {
+        name: doc.name,
+        priceTiyns: doc.basePriceTiyns,
+        stockQty: doc.stockQty,
+        isActive: doc.isActive,
+      },
+    });
     return doc;
   }
 
+  /** Goods received (+) or written off (−). */
   async adjustStock(user: JwtPayload, id: string, dto: AdjustStockDto) {
-    const doc = await this.productModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
+    const scope = docFilter(user, id);
+    const res = await this.productModel
+      .updateOne(scope, {
+        $inc: { stockQty: Math.trunc(dto.delta) },
+        $set: { trackStock: true },
       })
       .exec();
-    if (!doc) throw new NotFoundException('Product not found');
-    doc.trackStock = true;
-    doc.stockQty = Math.max(0, Math.trunc((doc.stockQty || 0) + dto.delta));
-    if (doc.stockQty <= 0) {
-      doc.availability = ProductAvailability.STOPPED;
-    } else if (doc.availability === ProductAvailability.STOPPED) {
-      doc.availability = ProductAvailability.AVAILABLE;
-    }
-    await doc.save();
-    await this.audit.log({
-      organizationId: user.organizationId,
-      restaurantId: doc.restaurantId,
-      userId: user.userId,
-      action: 'STOCK_ADJUST',
-      entityType: 'Product',
-      entityId: String(doc._id),
-      meta: { delta: dto.delta, stockQty: doc.stockQty, reason: dto.reason },
+    if (!res.matchedCount) throw new NotFoundException('Блюдо не найдено');
+    // Selling stops by itself when nothing is left and resumes when there is,
+    // but a dish that a person stopped waits for a person.
+    const available = ProductAvailability.AVAILABLE;
+    const stopped = ProductAvailability.STOPPED;
+    await this.productModel
+      .updateOne(
+        { ...scope, stockQty: { $lte: 0 }, availability: available },
+        { $set: { availability: stopped, stoppedBy: 'AUTO' } },
+      )
+      .exec();
+    await this.productModel
+      .updateOne(
+        {
+          ...scope,
+          stockQty: { $gt: 0 },
+          availability: stopped,
+          stoppedBy: 'AUTO',
+        },
+        { $set: { availability: available, stoppedBy: null } },
+      )
+      .exec();
+    const doc = await this.productModel.findOne(scope).exec();
+    if (!doc) throw new NotFoundException('Блюдо не найдено');
+    await this.record(user, doc.restaurantId, 'STOCK_ADJUST', product(doc), {
+      delta: dto.delta,
+      stockQty: doc.stockQty,
+      reason: dto.reason,
     });
+    this.announce(doc);
     return doc;
   }
 
@@ -254,37 +351,58 @@ export class MenuService {
   }
 
   async setStopList(user: JwtPayload, id: string, dto: StopListDto) {
-    const doc = await this.productModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-      })
-      .exec();
-    if (!doc) throw new NotFoundException('Product not found');
+    const doc = await this.productModel.findOne(docFilter(user, id)).exec();
+    if (!doc) throw new NotFoundException('Блюдо не найдено');
     doc.availability = dto.availability;
+    doc.stoppedBy =
+      dto.availability === ProductAvailability.AVAILABLE ? null : 'MANUAL';
     await doc.save();
-    await this.audit.log({
-      organizationId: user.organizationId,
-      restaurantId: doc.restaurantId,
-      userId: user.userId,
-      action: 'PRODUCT_STOPLIST',
-      entityType: 'Product',
-      entityId: id,
-      meta: { availability: dto.availability },
-    });
+    await this.record(
+      user,
+      doc.restaurantId,
+      'PRODUCT_STOPLIST',
+      product(doc),
+      { availability: dto.availability },
+    );
+    this.announce(doc);
     return doc;
+  }
+
+  /** Waiters' menus follow the stop list without a reload. */
+  private announce(doc: ProductDocument) {
+    this.events.emitToRestaurant(String(doc.restaurantId), 'MENU_CHANGED', {
+      productId: String(doc._id),
+      availability: doc.availability,
+      stockQty: doc.stockQty,
+    });
   }
 
   async createPrice(user: JwtPayload, dto: CreatePriceDto) {
     const tenant = tenantFilter(user, dto.restaurantId);
-    return this.priceModel.create({
-      productId: toObjectId(dto.productId),
-      priceTiyns: Math.trunc(dto.priceTiyns),
-      hallId: dto.hallId ? toObjectId(dto.hallId) : null,
-      channel: dto.channel ?? null,
+    const dish = await this.productModel
+      .findOne({ _id: toObjectId(dto.productId, 'productId'), ...tenant })
+      .exec();
+    if (!dish) throw new NotFoundException('Блюдо не найдено');
+    const key = {
+      productId: dish._id,
       ...tenant,
+      hallId: dto.hallId ? toObjectId(dto.hallId, 'hallId') : null,
+      channel: dto.channel ?? null,
+    };
+    // One price per dish and hall: the new one replaces the old.
+    await this.priceModel
+      .updateMany({ ...key, isActive: true }, { $set: { isActive: false } })
+      .exec();
+    const doc = await this.priceModel.create({
+      ...key,
+      priceTiyns: Math.trunc(dto.priceTiyns),
       isActive: true,
     });
+    await this.record(user, tenant.restaurantId, 'PRICE_SET', product(dish), {
+      priceTiyns: doc.priceTiyns,
+      hallId: dto.hallId,
+    });
+    return doc;
   }
 
   listPrices(user: JwtPayload, restaurantId?: string, productId?: string) {
@@ -299,8 +417,7 @@ export class MenuService {
     return this.groupModel.create({
       name: dto.name,
       required: dto.required ?? false,
-      minSelect: dto.minSelect ?? 0,
-      maxSelect: dto.maxSelect ?? 1,
+      ...groupLimits(dto),
       ...tenant,
       isActive: true,
     });
@@ -313,13 +430,22 @@ export class MenuService {
 
   async createModifier(user: JwtPayload, dto: CreateModifierDto) {
     const tenant = tenantFilter(user, dto.restaurantId);
-    return this.modifierModel.create({
-      name: dto.name,
-      groupId: toObjectId(dto.groupId),
+    const [groupId] = await this.ownGroups(tenant.restaurantId, [dto.groupId]);
+    const doc = await this.modifierModel.create({
+      name: dto.name.trim(),
+      groupId,
       priceTiyns: Math.trunc(dto.priceTiyns),
       ...tenant,
       isActive: true,
     });
+    await this.record(
+      user,
+      tenant.restaurantId,
+      'MODIFIER_CREATE',
+      { type: 'Modifier', id: doc._id, name: doc.name },
+      { priceTiyns: doc.priceTiyns },
+    );
+    return doc;
   }
 
   listModifiers(user: JwtPayload, restaurantId?: string, groupId?: string) {
@@ -334,17 +460,16 @@ export class MenuService {
     id: string,
     dto: UpdateModifierGroupDto,
   ) {
-    const doc = await this.groupModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-      })
-      .exec();
-    if (!doc) throw new NotFoundException('Modifier group not found');
+    const doc = await this.groupModel.findOne(docFilter(user, id)).exec();
+    if (!doc) throw new NotFoundException('Группа добавок не найдена');
     if (dto.name !== undefined) doc.name = dto.name;
     if (dto.required !== undefined) doc.required = dto.required;
-    if (dto.minSelect !== undefined) doc.minSelect = dto.minSelect;
-    if (dto.maxSelect !== undefined) doc.maxSelect = dto.maxSelect;
+    doc.set(
+      groupLimits({
+        minSelect: dto.minSelect ?? doc.minSelect,
+        maxSelect: dto.maxSelect ?? doc.maxSelect,
+      }),
+    );
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
@@ -355,18 +480,21 @@ export class MenuService {
   }
 
   async updateModifier(user: JwtPayload, id: string, dto: UpdateModifierDto) {
-    const doc = await this.modifierModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-      })
-      .exec();
-    if (!doc) throw new NotFoundException('Modifier not found');
+    const doc = await this.modifierModel.findOne(docFilter(user, id)).exec();
+    if (!doc) throw new NotFoundException('Добавка не найдена');
+    const wasTiyns = doc.priceTiyns;
     if (dto.name !== undefined) doc.name = dto.name;
     if (dto.priceTiyns !== undefined)
       doc.priceTiyns = Math.trunc(dto.priceTiyns);
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
+    await this.record(
+      user,
+      doc.restaurantId,
+      'MODIFIER_UPDATE',
+      { type: 'Modifier', id: doc._id, name: doc.name },
+      { wasTiyns, priceTiyns: doc.priceTiyns, isActive: doc.isActive },
+    );
     return doc;
   }
 
@@ -379,7 +507,7 @@ export class MenuService {
     return this.ingredientModel.create({
       name: dto.name,
       unit: dto.unit || 'pcs',
-      stockQty: Math.max(0, Number(dto.stockQty ?? 0)),
+      stockQty: dto.stockQty ?? 0,
       ...tenant,
       isActive: true,
     });
@@ -398,17 +526,11 @@ export class MenuService {
     id: string,
     dto: UpdateIngredientDto,
   ) {
-    const doc = await this.ingredientModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-      })
-      .exec();
-    if (!doc) throw new NotFoundException('Ingredient not found');
+    const doc = await this.ingredientModel.findOne(docFilter(user, id)).exec();
+    if (!doc) throw new NotFoundException('Ингредиент не найден');
     if (dto.name !== undefined) doc.name = dto.name;
     if (dto.unit !== undefined) doc.unit = dto.unit;
-    if (dto.stockQty !== undefined)
-      doc.stockQty = Math.max(0, Number(dto.stockQty));
+    if (dto.stockQty !== undefined) doc.stockQty = dto.stockQty;
     if (dto.isActive !== undefined) doc.isActive = dto.isActive;
     await doc.save();
     return doc;
@@ -419,24 +541,19 @@ export class MenuService {
     id: string,
     dto: AdjustIngredientStockDto,
   ) {
-    const doc = await this.ingredientModel
-      .findOne({
-        _id: toObjectId(id),
-        organizationId: toObjectId(user.organizationId),
-      })
+    const scope = docFilter(user, id);
+    await this.ingredientModel
+      .updateOne(scope, { $inc: { stockQty: dto.delta } })
       .exec();
-    if (!doc) throw new NotFoundException('Ingredient not found');
-    doc.stockQty = Math.max(0, Number(doc.stockQty || 0) + Number(dto.delta));
-    await doc.save();
-    await this.audit.log({
-      organizationId: user.organizationId,
-      restaurantId: doc.restaurantId,
-      userId: user.userId,
-      action: 'INGREDIENT_STOCK_ADJUST',
-      entityType: 'Ingredient',
-      entityId: String(doc._id),
-      meta: { delta: dto.delta, stockQty: doc.stockQty, reason: dto.reason },
-    });
+    const doc = await this.ingredientModel.findOne(scope).exec();
+    if (!doc) throw new NotFoundException('Ингредиент не найден');
+    await this.record(
+      user,
+      doc.restaurantId,
+      'INGREDIENT_STOCK_ADJUST',
+      { type: 'Ingredient', id: doc._id, name: doc.name },
+      { delta: dto.delta, stockQty: doc.stockQty, reason: dto.reason },
+    );
     return doc;
   }
 
@@ -449,27 +566,36 @@ export class MenuService {
     productId: string,
     dto: UpsertRecipeDto,
   ) {
-    const product = await this.productModel
-      .findOne({
-        _id: toObjectId(productId),
-        organizationId: toObjectId(user.organizationId),
+    const dish = await this.productModel
+      .findOne(docFilter(user, productId))
+      .exec();
+    if (!dish) throw new NotFoundException('Блюдо не найдено');
+    // A line with nothing in it is a line taken off the recipe.
+    const lines = dto.lines
+      .filter((l) => l.qty > 0)
+      .map((l) => ({
+        ingredientId: toObjectId(l.ingredientId, 'ingredientId'),
+        qty: l.qty,
+      }));
+    const known = await this.ingredientModel
+      .countDocuments({
+        _id: { $in: lines.map((l) => l.ingredientId) },
+        restaurantId: dish.restaurantId,
       })
       .exec();
-    if (!product) throw new NotFoundException('Product not found');
-    const lines = (dto.lines || []).map((l) => ({
-      ingredientId: toObjectId(l.ingredientId),
-      qty: Math.max(0, Number(l.qty)),
-    }));
+    if (known !== new Set(lines.map((l) => String(l.ingredientId))).size) {
+      throw new BadRequestException('Ингредиент не найден');
+    }
     return this.recipeModel
       .findOneAndUpdate(
-        { productId: product._id },
+        { productId: dish._id },
         {
-          productId: product._id,
-          organizationId: product.organizationId,
-          restaurantId: product.restaurantId,
+          productId: dish._id,
+          organizationId: dish.organizationId,
+          restaurantId: dish.restaurantId,
           lines,
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .exec();
   }
@@ -477,8 +603,8 @@ export class MenuService {
   getRecipe(user: JwtPayload, productId: string) {
     return this.recipeModel
       .findOne({
-        productId: toObjectId(productId),
-        organizationId: toObjectId(user.organizationId),
+        productId: toObjectId(productId, 'productId'),
+        ...scopeFilter(user),
       })
       .exec();
   }
@@ -487,4 +613,20 @@ export class MenuService {
     const tenant = tenantFilter(user, restaurantId);
     return this.recipeModel.find({ ...tenant }).exec();
   }
+}
+
+function product(doc: ProductDocument) {
+  return { type: 'Product', id: doc._id, name: doc.name };
+}
+
+/** A group nobody could satisfy would block the dish from being ordered. */
+function groupLimits(dto: { minSelect?: number; maxSelect?: number }) {
+  const minSelect = Math.max(0, dto.minSelect ?? 0);
+  const maxSelect = Math.max(0, dto.maxSelect ?? 1);
+  if (maxSelect > 0 && minSelect > maxSelect) {
+    throw new BadRequestException(
+      'Минимум добавок не может быть больше максимума',
+    );
+  }
+  return { minSelect, maxSelect };
 }

@@ -1,8 +1,11 @@
 import {
   IsEmail,
   IsMongoId,
+  IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -14,11 +17,14 @@ export class CreateUserDto {
 
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
   name!: string;
 
   @ApiProperty()
   @IsString()
-  @MinLength(6)
+  @MinLength(8, { message: 'Пароль должен быть не короче 8 символов' })
+  @MaxLength(72)
   password!: string;
 
   @ApiProperty()
@@ -35,7 +41,14 @@ export class UpdateUserDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
   name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  email?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -49,8 +62,20 @@ export class UpdateUserDto {
 }
 
 export class SetPinDto {
-  @ApiProperty()
+  @ApiPropertyOptional({
+    description: '4–8 digits; omit to have a free one made up',
+  })
+  @IsOptional()
   @IsString()
-  @MinLength(4)
-  pin!: string;
+  @Matches(/^\d{4,8}$/, { message: 'PIN состоит из 4–8 цифр' })
+  pin?: string;
+}
+
+export class ResetPasswordDto {
+  @ApiPropertyOptional({ description: 'Omit to have one made up' })
+  @IsOptional()
+  @IsString()
+  @MinLength(8, { message: 'Пароль должен быть не короче 8 символов' })
+  @MaxLength(72)
+  password?: string;
 }

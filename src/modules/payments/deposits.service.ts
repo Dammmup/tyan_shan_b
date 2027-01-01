@@ -243,7 +243,7 @@ export class DepositsService {
     }
     if (left > 0) {
       throw new BadRequestException(
-        'Предоплата на заказе не совпадает с принятыми деньгами. Запустите перенос данных: npm run migrate',
+        'Предоплата на заказе не совпадает с принятыми деньгами. Проверьте оплаты этого заказа в отчёте.',
       );
     }
     const cash = plan

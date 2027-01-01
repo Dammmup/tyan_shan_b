@@ -1,11 +1,9 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { MongooseModule } from '@nestjs/mongoose';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { User, UserSchema } from '../users/user.schema';
-import { Role, RoleSchema } from '../roles/role.schema';
-import { Restaurant, RestaurantSchema } from '../restaurants/restaurant.schema';
+import { EventsModule } from '../events/events.module';
+import { SessionsModule } from '../sessions/sessions.module';
 import { AuditModule } from '../audit/audit.module';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
@@ -22,11 +20,8 @@ import { JwtStrategy } from './jwt.strategy';
         secret: config.get<string>('JWT_ACCESS_SECRET'),
       }),
     }),
-    MongooseModule.forFeature([
-      { name: User.name, schema: UserSchema },
-      { name: Role.name, schema: RoleSchema },
-      { name: Restaurant.name, schema: RestaurantSchema },
-    ]),
+    SessionsModule,
+    EventsModule,
     AuditModule,
   ],
   providers: [AuthService, JwtStrategy],

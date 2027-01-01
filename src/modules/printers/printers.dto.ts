@@ -3,9 +3,11 @@ import {
   IsEnum,
   IsInt,
   IsMongoId,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -80,4 +82,17 @@ export class UpdatePrinterDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+}
+
+export class CreateAgentDto {
+  @ApiProperty({ description: 'The computer the printer is connected to' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  deviceName!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  restaurantId?: string;
 }

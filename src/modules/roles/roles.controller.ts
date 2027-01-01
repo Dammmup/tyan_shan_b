@@ -26,8 +26,9 @@ export class RolesController {
     return this.rolesService.create(user, dto);
   }
 
+  /** Needed to pick a role for an employee, not only to edit roles. */
   @Get()
-  @Permissions(Permission.ROLE_MANAGE)
+  @Permissions(Permission.USER_MANAGE)
   list(@CurrentUser() user: JwtPayload) {
     return this.rolesService.list(user);
   }

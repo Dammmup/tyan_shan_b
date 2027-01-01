@@ -4,9 +4,11 @@ import {
   IsEnum,
   IsInt,
   IsMongoId,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -17,6 +19,8 @@ import { ProductAvailability, ProductionCenter } from '../../common/enums';
 export class CreateCategoryDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name!: string;
 
   @ApiPropertyOptional()
@@ -34,6 +38,8 @@ export class UpdateCategoryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name?: string;
 
   @ApiPropertyOptional()
@@ -50,6 +56,8 @@ export class UpdateCategoryDto {
 export class CreateProductDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name!: string;
 
   @ApiProperty()
@@ -97,6 +105,8 @@ export class UpdateProductDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name?: string;
 
   @ApiPropertyOptional()
@@ -134,7 +144,6 @@ export class UpdateProductDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()
-  @Min(0)
   stockQty?: number;
 
   @ApiPropertyOptional()
@@ -183,6 +192,8 @@ export class CreatePriceDto {
 export class CreateModifierGroupDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name!: string;
 
   @ApiPropertyOptional()
@@ -209,6 +220,8 @@ export class CreateModifierGroupDto {
 export class CreateModifierDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name!: string;
 
   @ApiProperty()
@@ -230,6 +243,8 @@ export class UpdateModifierGroupDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name?: string;
 
   @ApiPropertyOptional()
@@ -257,6 +272,8 @@ export class UpdateModifierDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name?: string;
 
   @ApiPropertyOptional()
@@ -280,6 +297,8 @@ export class StopListDto {
 export class CreateIngredientDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name!: string;
 
   @ApiPropertyOptional({ default: 'pcs' })
@@ -303,6 +322,8 @@ export class UpdateIngredientDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
   name?: string;
 
   @ApiPropertyOptional()
@@ -313,7 +334,6 @@ export class UpdateIngredientDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
-  @Min(0)
   stockQty?: number;
 
   @ApiPropertyOptional()

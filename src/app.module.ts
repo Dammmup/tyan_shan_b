@@ -21,6 +21,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { EventsModule } from './modules/events/events.module';
+import { MigrationsModule } from './modules/migrations/migrations.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { EventsModule } from './modules/events/events.module';
         uri: config.getOrThrow<string>('MONGODB_URI'),
       }),
     }),
+    MigrationsModule,
     OrganizationsModule,
     RestaurantsModule,
     RolesModule,
