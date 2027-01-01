@@ -5,7 +5,7 @@
  *
  * Uses the server's own models, so new fields get their usual defaults.
  */
-const { randomBytes } = require('node:crypto');
+const { randomBytes, randomInt } = require('node:crypto');
 const path = require('node:path');
 const env = require('./env');
 const ui = require('./ui');
@@ -198,6 +198,39 @@ async function setPassword({ User, connection }, id, password) {
   await connection.collection('auth_sessions').deleteMany({ userId: id });
 }
 
+/** 1111, 1234, 9876: the same rule as in users.service.ts. */
+const isObviousPin = (pin) => {
+  const steps = [...pin].slice(1).map((d, i) => Number(d) - Number(pin[i]));
+  return [0, 1, -1].some((step) => steps.every((s) => s === step));
+};
+
+/** A new random PIN that nobody else has; only its hash is stored. */
+async function replacePin({ User, connection }, account) {
+  const length = ['OWNER', 'ADMIN', 'MANAGER'].includes(account.role) ? 6 : 4;
+  const others = await User.find({ _id: { $ne: account.id }, status: 'ACTIVE' })
+    .select('+pinHash')
+    .lean();
+  const taken = async (pin) => {
+    for (const u of others)
+      if (u.pinHash && (await bcrypt.compare(pin, u.pinHash))) return true;
+    return false;
+  };
+  let pin;
+  do pin = String(randomInt(10 ** length)).padStart(length, '0');
+  while (isObviousPin(pin) || (await taken(pin)));
+  await User.updateOne(
+    { _id: account.id },
+    {
+      $set: { pinHash: await bcrypt.hash(pin, 10), refreshTokens: [] },
+      $inc: { tokenVersion: 1 },
+    },
+  );
+  await connection.collection('auth_sessions').deleteMany({
+    userId: account.id,
+  });
+  return pin;
+}
+
 /** Replace demo passwords, asking for new ones where people need them. */
 async function closeDemoAccounts() {
   await withModels(async (models) => {
@@ -221,12 +254,18 @@ async function closeDemoAccounts() {
       }
     }
     ui.ok('Демо-пароли больше не действуют');
+
     const pins = found.filter((x) => x.pin);
-    if (pins.length) {
+    if (!pins.length) return;
+    if (!(await ui.confirm('\nЗаменить демо-PIN новыми случайными?'))) {
       ui.warn(
-        `Смените PIN в разделе «Сотрудники»: ${pins.map((p) => `${p.name} (${p.pin})`).join(', ')}`,
+        `Демо-PIN остались: ${pins.map((p) => `${p.name} (${p.pin})`).join(', ')}. Замените их до работы с гостями`,
       );
+      return;
     }
+    ui.ok('Запишите новые PIN, больше они не покажутся:');
+    for (const p of pins)
+      ui.say(`         ${p.name}: ${ui.bold(await replacePin(models, p))}`);
   });
 }
 

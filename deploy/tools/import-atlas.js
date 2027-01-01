@@ -12,6 +12,7 @@ const path = require('node:path');
 const { closeDemoAccounts } = require('./lib/accounts-core');
 const { backupLocal, backupCloud } = require('./lib/backup-core');
 const env = require('./lib/env');
+const { LIVE, WHERE, liveRestaurants } = require('./lib/fiscal');
 const { migrate } = require('./lib/migrate');
 const {
   collections,
@@ -91,30 +92,20 @@ async function localSales() {
   });
 }
 
-/** Restaurants whose receipts go to the real Webkassa. */
-const LIVE = { 'fiscal.mode': /^webkassa$/i };
-
 async function settleFiscal(trial) {
   await withClient(env.appUri(), async (client) => {
-    const restaurants = client.db(env.DB_NAME).collection('restaurants');
+    const db = client.db(env.DB_NAME);
     if (trial) {
-      await restaurants.updateMany(LIVE, { $set: { 'fiscal.mode': 'mock' } });
+      await db
+        .collection('restaurants')
+        .updateMany(LIVE, { $set: { 'fiscal.mode': 'mock' } });
       ui.ok('Это проба: чеки в Webkassa не отправляются');
       return;
     }
     // The cloud server could also take these from its own settings in Render.
-    const empty = { $in: [null, ''] };
-    const incomplete = await restaurants.countDocuments({
-      ...LIVE,
-      $or: [
-        { 'fiscal.cashboxUniqueNumber': empty },
-        { 'fiscal.login': empty, 'fiscal.apiKey': empty },
-      ],
-    });
-    if (incomplete)
-      ui.warn(
-        'Данные Webkassa хранились не в базе. Впишите их на сайте: Настройки, Фискализация',
-      );
+    const live = await liveRestaurants(db);
+    if (live.some((r) => r.incomplete || r.test))
+      ui.warn(`В базе не все данные Webkassa, впишите их. ${WHERE}`);
   });
 }
 

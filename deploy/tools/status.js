@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { demoAccounts, withModels } = require('./lib/accounts-core');
 const env = require('./lib/env');
+const { WHERE, liveRestaurants, unsentReceipts } = require('./lib/fiscal');
 const { interfaces, lanAddress, siteUrl } = require('./lib/net');
 const { health, pauseActive, portOpen } = require('./lib/server-control');
 const ui = require('./lib/ui');
@@ -22,29 +23,40 @@ const attention = (text, hint) => {
 };
 const age = (iso) => (iso ? Date.now() - new Date(iso).getTime() : Infinity);
 
-async function checkDatabase() {
-  await withModels(async (models) => {
-    const db = models.connection.db;
-    // Any state that is not one of the three finished ones is still owed.
-    const owed = await db.collection('payments').countDocuments({
-      fiscalStatus: { $exists: true, $nin: ['NONE', 'MOCK', 'SENT'] },
-    });
-    if (owed)
-      attention(
-        `Чеков не передано в Webkassa: ${owed}`,
-        'Передайте их в окне кассы, когда есть интернет',
-      );
-    else ui.ok('Непереданных чеков нет');
-    if (
-      env.readJson(env.PATHS.importState)?.trial &&
-      !(await db
-        .collection('restaurants')
-        .countDocuments({ 'fiscal.mode': /^webkassa$/i }))
-    )
+async function checkReceipts(db) {
+  const live = await liveRestaurants(db);
+  if (!live.length) {
+    if (env.readJson(env.PATHS.importState)?.trial)
       attention(
         'Пробная установка: чеки в Webkassa не отправляются',
         'Для настоящей работы повторите перенос данных, пункт 6',
       );
+    else attention('Webkassa не включена, чеки в ОФД не уходят', WHERE);
+    return;
+  }
+  if (live.some((r) => r.incomplete))
+    bad('Webkassa включена, но заполнены не все её данные', WHERE);
+  else if (live.some((r) => r.test))
+    attention('У Webkassa указан тестовый адрес, чеки ненастоящие', WHERE);
+
+  const { refused, waiting } = await unsentReceipts(db, live);
+  if (refused)
+    bad(
+      `Чеков с ошибкой: ${refused}`,
+      'Причина написана в окне кассы, там же кнопка «Отправить сейчас»',
+    );
+  if (waiting)
+    attention(
+      `Чеков ждут отправки: ${waiting}`,
+      'Они уйдут сами, когда появится интернет',
+    );
+  if (!refused && !waiting) ui.ok('Все чеки отправлены в Webkassa');
+}
+
+async function checkDatabase() {
+  await withModels(async (models) => {
+    const db = models.connection.db;
+    await checkReceipts(db);
 
     const agent = await models.AgentToken.findOne({ isActive: true })
       .sort({ lastSeenAt: -1 })
@@ -75,7 +87,7 @@ async function checkDatabase() {
     if (pins.length) {
       attention(
         `PIN из демо-данных: ${pins.map((d) => `${d.name} (${d.pin})`).join(', ')}`,
-        'Смените их в разделе «Сотрудники»',
+        'Смените в «Тянь-Шань управление», пункт 7',
       );
     }
   });

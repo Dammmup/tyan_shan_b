@@ -1,9 +1,10 @@
 'use strict';
 /**
- * Bring the data up to the code: runs the scripts from migrations.json, in
- * order, each one once. A listed script that this version does not have is
- * skipped: later versions bring old data up to date themselves when they start. What has run is remembered inside the database itself,
- * so restoring an old copy or moving data from the cloud runs them again.
+ * Scripts from migrations.json that have to run before the server starts, in
+ * order, each one once. Most changes to old data are made by the server itself
+ * (src/modules/migrations); a script this version does not have is skipped.
+ * What has run is remembered inside the database, so restoring an old copy or
+ * moving data from the cloud runs them again.
  */
 const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
