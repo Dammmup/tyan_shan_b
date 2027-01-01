@@ -111,6 +111,34 @@ describe('receipts and the fiscal shift', () => {
     );
   });
 
+  it('a receipt can be found by its bill and printed again', async () => {
+    const order = await sellTea();
+    await settled();
+    await cafe.ok('manager', 'POST', `/payments/orders/${order}/refund`, {
+      reason: 'Остыл',
+    });
+    await settled();
+    const receipts = (await cafe.ok(
+      'cashier',
+      'GET',
+      `/payments/orders/${order}/receipts`,
+    )) as any[];
+    expect(receipts.map((r) => r.type)).toEqual(['payment', 'refund']);
+    expect(receipts.every((r) => r.status === 'SENT' && r.number)).toBe(true);
+
+    const before = (await cafe.find('print_jobs')).length;
+    await cafe.ok(
+      'cashier',
+      'POST',
+      `/payments/fiscal/${receipts[0].id}/print`,
+    );
+    expect(await cafe.find('print_jobs')).toHaveLength(before + 1);
+    expect(
+      (await cafe.as('kitchen', 'GET', `/payments/orders/${order}/receipts`))
+        .status,
+    ).toBe(403);
+  });
+
   describe('with no connection', () => {
     it('sales go on and every receipt arrives later, once, in order', async () => {
       register.mode = 'down';

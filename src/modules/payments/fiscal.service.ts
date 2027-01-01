@@ -729,6 +729,32 @@ export class FiscalService
     await this.printDocument(doc);
   }
 
+  /** Receipts of one bill, oldest first, for printing again. */
+  async receiptsOf(
+    filter: { orderId: Types.ObjectId } & Record<string, unknown>,
+  ) {
+    const issued = { ...filter, fiscalStatus: { $ne: FISCAL_STATUS.NONE } };
+    const [payments, refunds] = await Promise.all([
+      this.paymentModel.find(issued).exec(),
+      this.refundModel.find(issued).exec(),
+    ]);
+    const row = (
+      type: 'payment' | 'refund',
+      doc: PaymentDocument | RefundDocument,
+    ) => ({
+      id: String(doc._id),
+      type,
+      amountTiyns: doc.amountTiyns,
+      status: doc.fiscalStatus,
+      number: doc.fiscalReceiptNo ?? null,
+      createdAt: createdAt(doc),
+    });
+    return [
+      ...payments.map((d) => row('payment', d)),
+      ...refunds.map((d) => row('refund', d)),
+    ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
   /** Print a receipt again, by the payment or refund it belongs to. */
   async reprint(
     filter: { _id: Types.ObjectId } & Record<string, unknown>,

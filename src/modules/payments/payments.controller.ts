@@ -45,6 +45,14 @@ export class PaymentsController {
     return this.refunds.refundOrder(user, orderId, dto);
   }
 
+  /** Receipts of a bill, to print one again for the guest. */
+  @Get('orders/:orderId/receipts')
+  @Permissions(Permission.PAYMENT_CREATE)
+  receipts(@CurrentUser() user: JwtPayload, @Param('orderId') orderId: string) {
+    const { _id, ...tenant } = docFilter(user, orderId);
+    return this.fiscal.receiptsOf({ ...tenant, orderId: _id });
+  }
+
   /** Documents the OFD has not accepted yet. */
   @Get('fiscal/unsent')
   @ApiQuery({ name: 'restaurantId', required: false })
